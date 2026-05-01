@@ -1,6 +1,5 @@
+from app.core.config import Settings
 from pytest import MonkeyPatch
-
-from sentinel_markets_ai.config import Settings
 
 
 def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
@@ -8,6 +7,8 @@ def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("APP_DEBUG", "true")
     monkeypatch.setenv("APP_VERSION", "9.9.9")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6380/1")
 
     settings = Settings()
 
@@ -15,6 +16,8 @@ def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
     assert settings.environment == "test"
     assert settings.debug is True
     assert settings.version == "9.9.9"
+    assert settings.database_url == "postgresql://test:test@localhost:5432/test"
+    assert settings.redis_url == "redis://localhost:6380/1"
 
 
 def test_settings_can_be_constructed_by_field_name() -> None:

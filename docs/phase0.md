@@ -9,7 +9,7 @@ Create a private GitHub repository baseline that is ready for backend implementa
 - Project overview in `README.md`.
 - Agent operating guide in `AGENTS.md`.
 - Eight manual Cursor prompts in `prompts/agents/`.
-- Python package shell under `src/sentinel_markets_ai/`.
+- Backend application shell under `apps/api/`.
 - Initial development metadata in `pyproject.toml`.
 
 ## Done Criteria

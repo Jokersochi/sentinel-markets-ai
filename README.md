@@ -6,14 +6,14 @@ Sentinel Markets AI is an early-stage backend project for market intelligence, r
 
 - **Phase 0:** repository skeleton, documentation baseline, and agent prompts.
 - **Phase 1:** FastAPI backend foundation with settings, healthcheck, tests, and CI.
+- **Phase 2:** modular API layout under `apps/api/` for routing, settings, schemas, and future services.
 
 ## Repository Layout
 
 ```text
+apps/api/              FastAPI backend application
 docs/                  Project phase notes and implementation plans
 prompts/agents/         Manual Cursor agent prompts
-src/sentinel_markets_ai/ Python package source
-tests/                 Test suite
 ```
 
 ## Development
@@ -25,13 +25,13 @@ uv sync --dev --no-install-project
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy src tests
+uv run mypy apps/api
 ```
 
 ## Run The API
 
 ```powershell
-uv run uvicorn sentinel_markets_ai.app:create_app --factory --host 0.0.0.0 --port 8000
+uv run uvicorn app.main:create_app --factory --app-dir apps/api --host 0.0.0.0 --port 8000
 ```
 
 Healthcheck:

@@ -1,4 +1,4 @@
-"""Shared API schemas."""
+"""Shared system API schemas."""
 
 from typing import Any, Literal
 

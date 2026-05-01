@@ -1,7 +1,6 @@
+from app.core.config import Settings
+from app.main import create_app
 from fastapi.testclient import TestClient
-
-from sentinel_markets_ai.app import create_app
-from sentinel_markets_ai.config import Settings
 
 
 def test_create_app_uses_injected_settings() -> None:
@@ -33,6 +32,16 @@ def test_healthcheck_returns_service_metadata() -> None:
         "environment": "test",
         "version": "0.1.0",
     }
+
+
+def test_versioned_healthcheck_returns_service_metadata() -> None:
+    settings = Settings(environment="test")
+    client = TestClient(create_app(settings))
+
+    response = client.get("/api/v1/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
 
 
 def test_not_found_uses_structured_error_shape() -> None:

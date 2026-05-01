@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from sentinel_markets_ai import __version__
+from app import __version__
 
 AppEnvironment = Literal["local", "test", "development", "staging", "production"]
 
@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     environment: AppEnvironment = Field(default="local", validation_alias="APP_ENV")
     debug: bool = Field(default=False, validation_alias="APP_DEBUG")
     version: str = Field(default=__version__, validation_alias="APP_VERSION")
+    database_url: str = Field(
+        default="postgresql://sentinel:sentinel@localhost:5432/sentinel_markets",
+        validation_alias="DATABASE_URL",
+    )
+    redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
 
     model_config = SettingsConfigDict(
         env_file=".env",

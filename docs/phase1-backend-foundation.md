@@ -18,7 +18,7 @@ Build the first runnable backend foundation for Sentinel Markets AI using FastAP
 - `uv run pytest` runs tests.
 - `uv run ruff check .` runs lint checks.
 - `uv run ruff format --check .` verifies formatting.
-- `uv run mypy src tests` runs type checks.
+- `uv run mypy apps/api` runs type checks.
 
 ## Done Criteria
 
