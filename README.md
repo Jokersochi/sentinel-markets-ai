@@ -21,8 +21,21 @@ tests/                 Test suite
 This project uses Python 3.12+ and `uv`.
 
 ```powershell
-uv sync
+uv sync --dev --no-install-project
 uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src tests
 ```
 
-Phase 1 will add the application entrypoint, linting, type checking, and CI workflow.
+## Run The API
+
+```powershell
+uv run uvicorn sentinel_markets_ai.app:create_app --factory --host 0.0.0.0 --port 8000
+```
+
+Healthcheck:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
