@@ -26,8 +26,19 @@ package = false
 
 [tool.pytest.ini_options]
 addopts = "-q"
-pythonpath = ["apps/api"]
-testpaths = ["apps/api/tests"]
+pythonpath = [
+  "apps/api",
+  "apps/bot",
+  "packages/agents",
+  "packages/data_providers",
+  "packages/shared"
+]
+testpaths = [
+  "apps/api/tests",
+  "apps/bot/tests",
+  "packages/agents/sentinel_agents/tests",
+  "packages/data_providers/sentinel_data/tests"
+]
 
 [tool.ruff]
 line-length = 100

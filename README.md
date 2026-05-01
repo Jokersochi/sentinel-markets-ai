@@ -12,7 +12,10 @@ Sentinel Markets AI is an early-stage backend project for market intelligence, r
 
 ```text
 apps/api/              FastAPI backend application
+apps/bot/              Telegram bot skeleton
+apps/web/              Future web dashboard placeholder
 docs/                  Project phase notes and implementation plans
+packages/              Shared agents, data providers, and utilities
 prompts/agents/         Manual Cursor agent prompts
 ```
 
@@ -25,7 +28,7 @@ uv sync --dev --no-install-project
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy apps/api
+uv run mypy apps/api apps/bot packages
 ```
 
 ## Run The API
@@ -38,4 +41,10 @@ Healthcheck:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+## Local Infrastructure
+
+```powershell
+docker compose up -d postgres redis
 ```

@@ -1,0 +1,10 @@
+{
+  "name": "sentinel-markets-ai",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Telegram-first AI market intelligence SaaS monorepo.",
+  "scripts": {
+    "web:dev": "echo \"apps/web dashboard is planned after Telegram-first MVP\"",
+    "lint": "echo \"Use uv run ruff check . for Python linting\""
+  }
+}

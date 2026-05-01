@@ -16,5 +16,5 @@ Prepare the backend for database-backed market intelligence features without add
 - `uv sync --dev --no-install-project` installs dependencies.
 - `uv run pytest` passes for `apps/api/tests`.
 - `uv run ruff check .` and `uv run ruff format --check .` pass.
-- `uv run mypy apps/api` passes.
+- `uv run mypy apps/api apps/bot packages` passes.
 - The app starts with `uv run uvicorn app.main:create_app --factory --app-dir apps/api`.
