@@ -36,3 +36,4 @@ Thumbs.db
 .snapshots/
 .sixth/
 .playwright-mcp/
+.minimax/

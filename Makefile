@@ -16,7 +16,7 @@ typecheck:
 	uv run mypy apps/api apps/bot packages
 
 api:
-	uv run uvicorn app.main:create_app --factory --app-dir apps/api --host 0.0.0.0 --port 8000
+	uv run python scripts/run_api.py
 
 bot:
 	PYTHONPATH=apps/bot uv run python apps/bot/bot/main.py

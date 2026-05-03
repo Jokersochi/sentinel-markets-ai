@@ -57,3 +57,38 @@ def test_not_found_uses_structured_error_shape() -> None:
             "detail": None,
         }
     }
+
+
+def test_brief_returns_demo_market_context() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/brief")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "demo"
+    assert body["macro"]["source"] == "mock"
+    assert len(body["watchlist"]) >= 3
+    assert "not individual investment advice" in body["disclaimer"]
+
+
+def test_analyze_symbol_returns_demo_analysis() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/analyze/BTC")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "demo"
+    assert body["symbol"] == "BTC"
+    assert body["quote"]["source"] == "mock"
+    assert body["risk_score"] > 0
+
+
+def test_analyze_unknown_symbol_returns_structured_404() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/analyze/UNKNOWN")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

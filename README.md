@@ -34,13 +34,20 @@ uv run mypy apps/api apps/bot packages
 ## Run The API
 
 ```powershell
-uv run uvicorn app.main:create_app --factory --app-dir apps/api --host 0.0.0.0 --port 8000
+uv run python scripts/run_api.py --host 0.0.0.0 --port 8000
 ```
 
 Healthcheck:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Demo market endpoints:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/brief
+Invoke-RestMethod http://127.0.0.1:8000/analyze/BTC
 ```
 
 ## Local Infrastructure

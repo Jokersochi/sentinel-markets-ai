@@ -11,6 +11,26 @@ class MarketQuote:
     symbol: str
     price: float
     source: str
+    change_percent_24h: float
+
+
+@dataclass(frozen=True)
+class NewsItem:
+    """Minimal news item shape for market briefs."""
+
+    title: str
+    source: str
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class MacroSnapshot:
+    """Minimal macro context shape for market briefs."""
+
+    dxy: float
+    us10y: float
+    vix: float
+    source: str
 
 
 class MarketDataProvider(Protocol):
@@ -18,3 +38,17 @@ class MarketDataProvider(Protocol):
 
     def get_quote(self, symbol: str) -> MarketQuote:
         """Return the latest available quote for a symbol."""
+
+
+class NewsProvider(Protocol):
+    """Interface for market news providers."""
+
+    def get_headlines(self) -> list[NewsItem]:
+        """Return current market headlines."""
+
+
+class MacroProvider(Protocol):
+    """Interface for macro context providers."""
+
+    def get_snapshot(self) -> MacroSnapshot:
+        """Return current macro snapshot."""

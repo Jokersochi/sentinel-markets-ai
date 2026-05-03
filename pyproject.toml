@@ -43,6 +43,16 @@ testpaths = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+exclude = [
+  ".git",
+  ".minimax",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".venv",
+  "dist",
+  "build"
+]
 
 [tool.ruff.lint]
 select = ["B", "E", "F", "I", "SIM", "UP"]
