@@ -1,10 +1,14 @@
 """FastAPI application factory."""
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.logging import setup_logging
+
+setup_logging()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -18,6 +22,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Backend foundation for Sentinel Markets AI.",
     )
     app.state.settings = resolved_settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"] if resolved_settings.debug else ["https://sentinelmarkets.ai"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    from app.core.middleware import SecurityHeadersMiddleware
+    app.add_middleware(SecurityHeadersMiddleware)
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix="/api/v1")

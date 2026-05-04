@@ -1,0 +1,81 @@
+from bot.messages import (
+    build_analyze_message,
+    build_analyze_usage_message,
+    build_brief_message,
+    build_help_message,
+    build_unknown_symbol_message,
+    normalize_symbol,
+)
+from bot.services.api_client import (
+    AnalyzePayload,
+    BriefPayload,
+    MacroSnapshotPayload,
+    NewsItemPayload,
+    QuotePayload,
+)
+
+
+def test_help_message_includes_commands_and_disclaimer() -> None:
+    message = build_help_message()
+
+    assert "/brief" in message
+    assert "/analyze BTC" in message
+    assert "not investment advice" in message
+
+
+def test_brief_message_escapes_html_and_includes_disclaimer() -> None:
+    brief = BriefPayload(
+        mode="demo",
+        summary="Risk <mixed>",
+        macro=MacroSnapshotPayload(dxy=104.2, us10y=4.38, vix=16.4, source="mock"),
+        headlines=[NewsItemPayload(title="A < B", source="mock")],
+        watchlist=[
+            QuotePayload(symbol="BTC<USD>", price=100000.0, source="mock", change_percent_24h=1.8)
+        ],
+        disclaimer="Information is not individual investment advice <verify>.",
+    )
+
+    message = build_brief_message(brief)
+
+    assert "Risk &lt;mixed&gt;" in message
+    assert "BTC&lt;USD&gt;" in message
+    assert "A &lt; B" in message
+    assert "not individual investment advice" in message
+    assert "<verify>" not in message
+
+
+def test_analyze_message_escapes_html_and_includes_risk_context() -> None:
+    analysis = AnalyzePayload(
+        mode="demo",
+        symbol="BTC<USD>",
+        quote=QuotePayload(symbol="BTC", price=100000.0, source="mock", change_percent_24h=1.8),
+        stance="constructive <risk>",
+        risk_score=74,
+        confidence=0.62,
+        factors=["Macro <risk> should be checked."],
+        disclaimer="Information is not individual investment advice.",
+    )
+
+    message = build_analyze_message(analysis)
+
+    assert "BTC&lt;USD&gt;" in message
+    assert "constructive &lt;risk&gt;" in message
+    assert "Macro &lt;risk&gt;" in message
+    assert "Risk score: 74/100" in message
+    assert "Confidence: 62%" in message
+
+
+def test_analyze_usage_message_shows_example() -> None:
+    assert "/analyze BTC" in build_analyze_usage_message()
+
+
+def test_unknown_symbol_message_escapes_symbol_and_shows_examples() -> None:
+    message = build_unknown_symbol_message("BAD<SYMBOL>")
+
+    assert "BAD&lt;SYMBOL&gt;" in message
+    assert "BTC, ETH, SOL, SPY, QQQ" in message
+
+
+def test_normalize_symbol_strips_and_uppercases() -> None:
+    assert normalize_symbol(" btc ") == "BTC"
+    assert normalize_symbol(None) == ""

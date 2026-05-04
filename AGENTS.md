@@ -1,33 +1,71 @@
-# Агенты Cursor для проекта
+# AGENTS.md — Sentinel Markets AI
 
-Набор из восьми автономных Cursor-агентов для анализа архитектуры, безопасности, производительности, тестирования, роста, developer experience, качества кода и инноваций. Запуск ручной: открой нужный промпт, скопируй его и вставь в чат Cursor.
+## Project
 
-## Таблица агентов
+Telegram-first AI market intelligence SaaS monorepo. Early-stage backend with FastAPI API and Telegram bot. Web dashboard planned.
 
-| Агент | Цель | Расписание | Приоритет | Основной артефакт |
-| --- | --- | --- | --- | --- |
-| Architect | Анализ и эволюция архитектуры | Вт 10:00 UTC | MEDIUM | TARGET_ARCHITECTURE.md + PR |
-| Security | Security audit и фиксы уязвимостей | Пн 09:00 UTC | HIGH | SECURITY_REPORT.md + security-PR |
-| Performance | Профилирование и оптимизация | Чт 14:00 UTC | MEDIUM | PERFORMANCE_PLAN.md + PR |
-| QA | Тесты, баги и проверки | Ежедневно 16:00 UTC | MEDIUM | TEST_STRATEGY.md + qa-PR |
-| Growth | Рост, позиционирование и маркетинг | 1-е число месяца 08:00 UTC | LOW | MARKETING_PLAN.md + goals |
-| DX | Улучшение developer experience | Ср 11:00 UTC | MEDIUM | DX_IMPROVEMENTS.md + scripts |
-| Code Quality | Рефакторинг и качество кода | Пт 15:00 UTC | MEDIUM | quality-PR с рефакторингом |
-| Innovation | Исследование новых направлений | 2-е число месяца 10:00 UTC | LOW | INNOVATION_REPORT.md |
+## Stack
 
-## Как запускать в Cursor
+- **Python 3.12+**, package manager: `uv`
+- **FastAPI** (API), Telegram bot skeleton (bot)
+- **PostgreSQL 16**, **Redis 7** via Docker Compose
+- **Ruff** (lint + format), **mypy** (strict), **pytest**
 
-1. Открой нужный файл в папке `prompts/agents/`, например `prompts/agents/security.txt`.
-2. Выдели весь текст файла (`Ctrl+A`) и скопируй его (`Ctrl+C`).
-3. Вставь текст в чат Cursor и отправь.
-4. Агент выполнит сценарий из промпта: анализ, отчёты, правки кода и другие действия по задаче.
+## Workspace Layout
 
-При первом использовании в новом проекте можно вручную дописать в начало промпта строку `Проект: <название>`.
+```
+apps/api/              FastAPI app — entrypoint: apps/api/app/main.py → create_app()
+apps/bot/              Telegram bot — entrypoint: apps/bot/bot/main.py
+apps/web/              Placeholder — not implemented
+packages/agents/       sentinel_agents — shared agent logic
+packages/data_providers/  sentinel_data — data provider utilities
+packages/shared/       sentinel_shared — disclaimers, cross-cutting code
+src/                   sentinel_markets_ai — legacy package, verify before using
+```
 
-## Как добавить набор в другой проект
+**Import roots** (from `pyproject.toml` `pythonpath`): `apps/api`, `apps/bot`, `packages/agents`, `packages/data_providers`, `packages/shared`. Tests live **inside** each app/package — root `tests/` is empty.
 
-1. Скопируй в корень целевого проекта папку `prompts/` вместе с `prompts/agents/` и всеми восемью файлами.
-2. Скопируй туда же файл `AGENTS.md`.
-3. При желании в начале любого промпта вручную допиши строку `Проект: <название>`.
+## Commands
 
-После копирования структура и способ запуска останутся одинаковыми в любом репозитории.
+| Command | What it does |
+| --- | --- |
+| `make sync` | `uv sync --dev --no-install-project` |
+| `make test` | `uv run pytest` |
+| `make lint` | `uv run ruff check .` |
+| `make format` | `uv run ruff format .` |
+| `make typecheck` | `uv run mypy apps/api apps/bot packages` |
+| `make api` | Start dev server on `0.0.0.0:8000` |
+| `make bot` | Run bot entrypoint |
+
+**CI order** (`.github/workflows/ci.yml`): format check → lint → typecheck → test. Run in this order locally.
+
+Single test: `uv run pytest path/to/test.py::test_name -v`
+Single suite: `uv run pytest packages/agents/sentinel_agents/tests/`
+
+## Infrastructure
+
+```
+docker compose up -d postgres redis
+```
+
+Default credentials: user `sentinel`, db `sentinel_markets`, password `sentinel`. Ports: `5432`, `6379`.
+
+## Environment
+
+Copy `.env.example` → `.env`. Key groups:
+- **App**: `APP_ENV`, `APP_DEBUG`, `DEMO_MODE`
+- **Infra**: `DATABASE_URL`, `REDIS_URL`
+- **Bot**: `TELEGRAM_BOT_TOKEN`
+- **LLMs**: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`
+- **Data**: Twelve Data, CoinGecko, Finnhub, FRED, Alpha Vantage keys
+- **Payments**: `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`
+
+## Code Conventions
+
+- Line length: **100**
+- Ruff rules: `B` (bugbear), `E`/`F` (pycodestyle/pyflakes), `I` (isort), `SIM` (simplify), `UP` (pyupgrade)
+- Mypy: **strict** mode, Python 3.12
+
+## Cursor Agent Prompts
+
+Eight manual prompts in `prompts/agents/` — architect, security, performance, qa, growth, dx, code-quality, innovation. Copy file contents → paste into Cursor chat to run.

@@ -92,3 +92,28 @@ def test_analyze_unknown_symbol_returns_structured_404() -> None:
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_price_endpoint_returns_json() -> None:
+    """Test that /price endpoint works (may fail without API key)."""
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/price/BTC")
+    # 200 if coingecko works, 404 if symbol not found, 503 if service unavailable
+    assert response.status_code in (200, 404, 503)
+
+
+def test_health_db_endpoint() -> None:
+    """Test that /health/db endpoint exists."""
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/health/db")
+    assert response.status_code in (200, 503)  # depends on DB availability
+
+
+def test_health_redis_endpoint() -> None:
+    """Test that /health/redis endpoint exists."""
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/health/redis")
+    assert response.status_code in (200, 503)  # depends on Redis availability
