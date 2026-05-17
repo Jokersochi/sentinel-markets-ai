@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.metrics import router as metrics_router
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -31,10 +32,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    from app.core.middleware import SecurityHeadersMiddleware
+    from app.core.middleware import (
+        CorrelationIdMiddleware,
+        RequestSizeLimitMiddleware,
+        SecurityHeadersMiddleware,
+    )
+    app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
     app.add_middleware(SecurityHeadersMiddleware)
 
     register_exception_handlers(app)
+    app.include_router(metrics_router)
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(api_router)
 

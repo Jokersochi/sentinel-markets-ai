@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["payments"])
 
 settings = get_settings()
+db_dependency = Depends(get_db)
 
 
 def verify_yookassa_signature(body: bytes, signature: str) -> bool:
@@ -45,7 +46,7 @@ def verify_yookassa_signature(body: bytes, signature: str) -> bool:
 @router.post("/payments/webhook")
 async def yookassa_webhook(
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = db_dependency,
 ) -> dict[str, Any]:
     """Handle YooKassa payment webhook notifications.
 
@@ -62,11 +63,10 @@ async def yookassa_webhook(
     try:
         payload = json.loads(body.decode("utf-8"))
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid JSON")
+        raise HTTPException(status_code=400, detail="Invalid JSON") from None
 
     event_type = payload.get("event")
     payment_data = payload.get("object", {})
-    payment_id = payment_data.get("id")
     status = payment_data.get("status")
     metadata = payment_data.get("metadata", {})
     user_id = metadata.get("user_id")
@@ -125,7 +125,7 @@ async def create_payment(
     user_id: int,
     plan: str,
     amount: float,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = db_dependency,
 ) -> dict[str, Any]:
     """Create a new YooKassa payment (placeholder for actual integration).
 

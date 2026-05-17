@@ -4,7 +4,7 @@ import os
 from typing import Optional
 
 try:
-    import hvac
+    import hvac  # type: ignore[import-untyped]
     VAULT_AVAILABLE = True
 except ImportError:
     VAULT_AVAILABLE = False
@@ -30,7 +30,7 @@ def _init_vault() -> None:
 _init_vault()
 
 
-def get_secret(key: str) -> Optional[str]:
+def get_secret(key: str) -> str | None:
     """Retrieve a secret, trying Vault first then falling back to environment variables.
 
     Args:

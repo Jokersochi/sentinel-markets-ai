@@ -3,7 +3,8 @@
 import asyncio
 import logging
 import time
-from typing import Optional
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 import httpx
 import websockets
@@ -39,12 +40,12 @@ class FinnhubProvider:
         self._base_url = "https://finnhub.io/api/v1"
         self._ws_url = f"wss://ws.finnhub.io?token={api_key}"
         self._rate_limiter = RateLimiter(calls_per_second=10.0)
-        self._ws: Optional[websockets.WebSocketClientProtocol] = None
+        self._ws: Any = None
         self._subscriptions: set[str] = set()
         self._quote_cache: dict[str, MarketQuote] = {}
         self._ws_lock = asyncio.Lock()
 
-    async def _ensure_websocket(self) -> websockets.WebSocketClientProtocol:
+    async def _ensure_websocket(self) -> Any:
         """Ensure WebSocket connection is established."""
         async with self._ws_lock:
             if self._ws is None or not self._ws.open:
@@ -81,7 +82,7 @@ class FinnhubProvider:
             except Exception as e:
                 logger.error(f"Failed to unsubscribe from {symbol}: {e}")
 
-    async def listen(self, callback) -> None:
+    async def listen(self, callback: Callable[[MarketQuote], Coroutine[Any, Any, None]]) -> None:
         """Listen for real-time quote updates and invoke callback with MarketQuote."""
         ws = await self._ensure_websocket()
         try:

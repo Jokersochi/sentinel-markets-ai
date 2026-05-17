@@ -28,4 +28,9 @@ async def get_current_user(
 @router.get("/auth/me")
 async def read_current_user(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     """Return current user info from token."""
-    return {"user": user}
+    return {
+        "user": {
+            "sub": user.get("sub"),
+            "role": user.get("role"),
+        }
+    }
