@@ -28,6 +28,11 @@ jobs:
           docker build -f apps/bot/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:staging .
           docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:staging
 
+      - name: Build and push Web image
+        run: |
+          docker build -f apps/web/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging
+
   deploy:
     name: Deploy to Staging
     runs-on: ubuntu-latest

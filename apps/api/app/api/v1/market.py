@@ -31,6 +31,7 @@ async def get_price(symbol: str) -> dict[str, Any]:
     """Return current price for a symbol."""
     try:
         import httpx
+
         symbol_map = {
             "BTC": "bitcoin",
             "ETH": "ethereum",

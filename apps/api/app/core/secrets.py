@@ -5,6 +5,7 @@ from typing import Optional
 
 try:
     import hvac  # type: ignore[import-untyped]
+
     VAULT_AVAILABLE = True
 except ImportError:
     VAULT_AVAILABLE = False

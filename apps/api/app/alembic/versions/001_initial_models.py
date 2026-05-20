@@ -1,10 +1,11 @@
 """initial models
 
 Revision ID: 001
-Revises: 
+Revises:
 Create Date: 2026-05-04 12:00:00
 
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

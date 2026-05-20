@@ -79,6 +79,7 @@ def test_security_headers() -> None:
     assert "x-content-type-options" in response.headers
     assert response.headers["x-content-type-options"] == "nosniff"
 
+
 def test_auth_me_without_token() -> None:
     """Test auth endpoint requires token."""
     app = create_app(Settings(environment="test"))

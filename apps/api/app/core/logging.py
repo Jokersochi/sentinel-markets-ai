@@ -15,9 +15,7 @@ def setup_logging() -> None:
     level = logging.DEBUG if settings.debug else logging.INFO
 
     renderer = (
-        structlog.dev.ConsoleRenderer()
-        if settings.debug
-        else structlog.processors.JSONRenderer()
+        structlog.dev.ConsoleRenderer() if settings.debug else structlog.processors.JSONRenderer()
     )
     structlog.configure(
         processors=[

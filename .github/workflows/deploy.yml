@@ -28,6 +28,11 @@ jobs:
           docker build -f apps/bot/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:latest .
           docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:latest
 
+      - name: Build and push Web image
+        run: |
+          docker build -f apps/web/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-web:latest .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-web:latest
+
   request-approval:
     name: Request Production Approval
     runs-on: ubuntu-latest

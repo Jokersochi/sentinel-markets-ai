@@ -34,12 +34,6 @@ async def health_db() -> dict[str, str]:
         return {"status": "error", "detail": str(exc)}
 
 
-
-
-
-
-
-
 @router.get("/health/redis")
 async def health_redis(request: Request) -> dict[str, str]:
     """Check Redis connectivity."""
