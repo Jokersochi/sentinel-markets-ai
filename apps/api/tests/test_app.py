@@ -117,3 +117,14 @@ def test_health_redis_endpoint() -> None:
 
     response = client.get("/api/v1/health/redis")
     assert response.status_code in (200, 503)  # depends on Redis availability
+
+
+def test_security_headers_included_in_response() -> None:
+    """Test that security headers are present in all responses."""
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["content-security-policy"] == "default-src 'self'"

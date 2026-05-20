@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings
 from app.db.session import async_session
-from app.schemas.system import HealthResponse
+from app.schemas.system import HealthDetailResponse, HealthResponse
 
 router = APIRouter(tags=["system"])
 
@@ -23,19 +23,19 @@ async def health(request: Request) -> HealthResponse:
     )
 
 
-@router.get("/health/db")
-async def health_db() -> dict[str, str]:
+@router.get("/health/db", response_model=HealthDetailResponse)
+async def health_db() -> HealthDetailResponse:
     """Check database connectivity."""
     try:
         async with async_session() as session:
             await session.execute(text("SELECT 1"))
-        return {"status": "ok", "detail": "database connection successful"}
+        return HealthDetailResponse(status="ok", detail="database connection successful")
     except Exception as exc:
-        return {"status": "error", "detail": str(exc)}
+        return HealthDetailResponse(status="error", detail=str(exc))
 
 
-@router.get("/health/redis")
-async def health_redis(request: Request) -> dict[str, str]:
+@router.get("/health/redis", response_model=HealthDetailResponse)
+async def health_redis(request: Request) -> HealthDetailResponse:
     """Check Redis connectivity."""
     import redis.asyncio as aioredis
 
@@ -46,6 +46,6 @@ async def health_redis(request: Request) -> dict[str, str]:
         client = aioredis.from_url(url=settings.redis_url)  # type: ignore[no-untyped-call]
         await client.ping()
         await client.aclose()
-        return {"status": "ok", "detail": "redis connection successful"}
+        return HealthDetailResponse(status="ok", detail="redis connection successful")
     except Exception as exc:
-        return {"status": "error", "detail": str(exc)}
+        return HealthDetailResponse(status="error", detail=str(exc))

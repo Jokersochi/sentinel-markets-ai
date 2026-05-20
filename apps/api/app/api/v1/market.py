@@ -8,6 +8,8 @@ from sentinel_data.mock import UnknownSymbolError
 from app.schemas.market import AnalyzeResponse, BriefResponse
 from app.services.market_analysis import MarketAnalysisService
 
+DEFAULT_TIMEOUT = 10.0
+
 router = APIRouter(tags=["market"])
 
 
@@ -42,7 +44,7 @@ async def get_price(symbol: str) -> dict[str, Any]:
             raise ValueError(f"Unsupported symbol: {symbol}")
         url = "https://api.coingecko.com/api/v3/simple/price"
         params = {"ids": coin_id, "vs_currencies": "usd", "include_24hr_change": "true"}
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
             data = response.json()

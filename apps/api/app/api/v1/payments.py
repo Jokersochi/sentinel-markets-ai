@@ -31,7 +31,7 @@ def verify_yookassa_signature(body: bytes, signature: str) -> bool:
     Returns:
         True if signature is valid, False otherwise.
     """
-    secret_key = getattr(settings, "yookassa_secret_key", None)
+    secret_key: str | None = getattr(settings, "yookassa_secret_key", None)
     if not secret_key:
         logger.warning("YOOKASSA_SECRET_KEY not configured")
         return False
