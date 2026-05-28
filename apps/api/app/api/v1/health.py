@@ -43,7 +43,7 @@ async def health_redis(request: Request) -> HealthDetailResponse:
 
     settings = get_settings()
     try:
-        client = aioredis.from_url(url=settings.redis_url)  # type: ignore[no-untyped-call]
+        client = aioredis.from_url(url=settings.redis_url)
         await client.ping()
         await client.aclose()
         return HealthDetailResponse(status="ok", detail="redis connection successful")
