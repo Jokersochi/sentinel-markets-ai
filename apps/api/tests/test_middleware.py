@@ -1,0 +1,32 @@
+from app.core.config import Settings
+from app.main import create_app
+from fastapi.testclient import TestClient
+
+
+def test_correlation_id_header() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert "X-Correlation-ID" in response.headers
+    assert len(response.headers["X-Correlation-ID"]) > 0
+
+
+def test_request_size_limit() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.post("/health", content=b"x" * 11_000_000)
+
+    assert response.status_code == 413
+
+
+def test_rate_limit() -> None:
+    client = TestClient(create_app(Settings(environment="test")), raise_server_exceptions=False)
+
+    statuses = []
+    for _ in range(100):
+        response = client.get("/health")
+        statuses.append(response.status_code)
+
+    assert 429 in statuses, f"Expected at least one 429, got statuses: {statuses[:70]}..."

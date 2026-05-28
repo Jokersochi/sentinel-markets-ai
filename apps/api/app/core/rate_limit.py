@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException, Request, Response
+from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 
@@ -50,7 +50,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         route_key = request.url.path
         counter = self._get_counter(route_key)
         if not counter.allow():
-            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+            return Response(status_code=429, content="Rate limit exceeded")
         return await call_next(request)
 
 

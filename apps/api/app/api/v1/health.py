@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings
 from app.db.session import async_session
-from app.schemas.system import HealthDetailResponse, HealthResponse
+from app.schemas.health import HealthDetailResponse, HealthResponse
 
 router = APIRouter(tags=["system"])
 

@@ -2,6 +2,10 @@
 
 from pydantic import BaseModel
 
+__all__ = [
+    "BaseSchema",
+]
+
 
 class BaseSchema(BaseModel):
     """Base schema with config."""
