@@ -42,3 +42,9 @@ def test_bot_settings_normalize_api_base_url_and_token() -> None:
 def test_bot_settings_reject_empty_api_base_url() -> None:
     with pytest.raises(ValidationError):
         build_settings(api_base_url=" / ")
+
+
+def test_config_api_base_url_ends_without_trailing_slash() -> None:
+    settings = build_settings(api_base_url="http://localhost:8000/")
+    assert not settings.api_base_url.endswith("/")
+    assert settings.api_base_url == "http://localhost:8000"

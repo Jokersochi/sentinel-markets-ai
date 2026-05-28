@@ -127,3 +127,18 @@ def test_invalid_response_shape_raises_api_unavailable() -> None:
 
     with pytest.raises(MarketApiUnavailableError):
         run(scenario())
+
+
+def test_timeout_raises_api_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.TimeoutException("timed out", request=request)
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(
+            base_url="http://api.test",
+            transport=httpx.MockTransport(handler),
+        ) as async_client:
+            await MarketApiClient("http://api.test", client=async_client).fetch_brief()
+
+    with pytest.raises(MarketApiUnavailableError):
+        run(scenario())

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
     secret_key: str = Field(default="change-me-in-production", validation_alias="SECRET_KEY")
     algorithm: str = Field(default="HS256", validation_alias="ALGORITHM")
+    demo_mode: bool = Field(default=False, validation_alias="DEMO_MODE")
 
     model_config = SettingsConfigDict(
         env_file=".env",
