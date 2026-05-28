@@ -42,7 +42,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(
+        RateLimitMiddleware,
+        limits={
+            "/api/v1/auth/me": (10, 60),
+            "/auth/me": (10, 60),
+        },
+    )
 
     register_exception_handlers(app)
     app.include_router(metrics_router)

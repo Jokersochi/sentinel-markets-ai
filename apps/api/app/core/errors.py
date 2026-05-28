@@ -8,6 +8,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.status import HTTP_405_METHOD_NOT_ALLOWED
 
 from app.schemas.system import ErrorEnvelope, ErrorPayload
 
@@ -20,6 +21,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         _request: Request,
         exc: StarletteHTTPException,
     ) -> JSONResponse:
+        if exc.status_code == HTTP_405_METHOD_NOT_ALLOWED:
+            return error_response(
+                status_code=HTTPStatus.METHOD_NOT_ALLOWED,
+                code="method_not_allowed",
+                message=exc.detail if isinstance(exc.detail, str) else "Method Not Allowed",
+            )
         message = exc.detail if isinstance(exc.detail, str) else HTTPStatus(exc.status_code).phrase
         return error_response(
             status_code=exc.status_code,

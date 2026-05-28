@@ -7,6 +7,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import decode_token
 
+__all__ = ["router", "get_current_user"]
+
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
 

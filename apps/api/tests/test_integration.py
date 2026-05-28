@@ -106,3 +106,42 @@ def test_auth_me_with_valid_token() -> None:
             "role": "subscriber",
         }
     }
+
+
+def test_auth_me_invalid_token() -> None:
+    """Test auth endpoint rejects a malformed/random token."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": "Bearer some-random-garbage-token"},
+    )
+    assert response.status_code == 401
+
+
+def test_auth_me_expired_token() -> None:
+    """Test auth endpoint rejects an expired token."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    token = create_access_token(
+        {"sub": "user-123", "role": "subscriber"},
+        timedelta(minutes=-30),
+    )
+
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 401
+
+
+def test_cors_headers() -> None:
+    """Test that CORS headers are present on responses."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    response = client.get(
+        "/health",
+        headers={"Origin": "https://sentinelmarkets.ai"},
+    )
+    assert "access-control-allow-origin" in response.headers
+    assert response.headers["access-control-allow-origin"] == "https://sentinelmarkets.ai"
