@@ -6,10 +6,10 @@ Telegram-first AI market intelligence SaaS monorepo. FastAPI API + aiogram bot +
 
 ## Stack
 
-- **Python 3.12+**, package manager: `uv`
+- **Python 3.12+**, package manager: `uv` (not in PATH on dev machine — use `py -m` instead)
 - **FastAPI** (API), **aiogram 3** (bot), **Next.js 14** (web)
 - **PostgreSQL 16** + **Redis 7** via Docker Compose
-- **Ruff** (lint + format), **mypy** (strict), **pytest + pytest-asyncio**
+- **Ruff** (lint + format), **mypy** (strict, per-module overrides for 3rd-party stubs), **pytest + pytest-asyncio**
 - Alembic for DB migrations, Structlog for JSON logging, Prometheus for metrics
 
 ## Workspace Layout
@@ -26,31 +26,37 @@ scripts/               run_api.py, run_bot.py, entrypoint-*.sh (Docker)
 
 **Import roots** (from `pyproject.toml` `pythonpath`): `apps/api`, `apps/bot`, `packages/agents`, `packages/data_providers`, `packages/shared`. Tests live **inside** each app/package.
 
-## Commands
+## Commands (dev machine — uv NOT in PATH)
 
-| Command | What it does |
+Use `py -m` instead of `uv run` on Windows:
+
+| What | Command |
 | --- | --- |
-| `make sync` | `uv sync --dev --no-install-project` |
-| `make test` | `uv run pytest` |
-| `make lint` | `uv run ruff check .` |
-| `make format` | `uv run ruff format .` |
-| `make typecheck` | `uv run mypy apps/api apps/bot packages` |
-| `make api` | `uv run python scripts/run_api.py` |
-| `make bot` | `uv run python scripts/run_bot.py` |
+| Run all tests | `py -m pytest` |
+| Single test | `py -m pytest path/to/test.py::test_name -v` |
+| Single suite | `py -m pytest packages/agents/sentinel_agents/tests/` |
+| Lint check | `py -m ruff check .` |
+| Format check | `py -m ruff format --check .` |
+| Format files | `py -m ruff format .` |
+| Type check | `py -m mypy apps/api apps/bot packages` |
+
+Add `--no-cache` to ruff/mypy commands when running from OneDrive path (temp file issues).
 
 **CI order** (`.github/workflows/ci.yml`): `ruff format --check .` → `ruff check .` → `mypy apps/api apps/bot packages` → `pytest`.
-
-Single test: `uv run pytest path/to/test.py::test_name -v`
-Single suite: `uv run pytest packages/agents/sentinel_agents/tests/`
 
 ## Code Conventions
 
 - Line length: **100**, Ruff rules: `B`, `E`/`F`, `I`, `SIM`, `UP`
-- Mypy: **strict** mode, Python 3.12
-- `apps/api/app/api/v1/auth.py` has per-file-ignore `B008` (`Depends()` in default arg is intentional FastAPI pattern)
-- Do **not** install or import `slowapi` — replaced with custom `RateLimitMiddleware` (`app/core/rate_limit.py`)
+- Mypy: **strict** mode. Overrides in `pyproject.toml` for untyped third-party libs (`structlog`, `prometheus_client`, `redis`, `aiogram` + `aiogram.*`)
+- `auth.py` uses `HTTPBearer(auto_error=False)` — missing token returns **401**, not 403
+- `auth.py` has per-file-ignore `B008` (`Depends()` in default arg is intentional FastAPI pattern)
+- Do **not** install or import `slowapi` — replaced with custom `RateLimitMiddleware` (`app/core/rate_limit.py`). Auth routes get tighter limits (10 req/min).
 - `session.py` auto-replaces `postgresql://` → `postgresql+asyncpg://` at runtime. Set `DATABASE_URL` without `+asyncpg`.
 - Routes are registered at **both** `/api/v1/...` and `/...` (root) intentionally for backward compat
+- Error responses use structured `ErrorEnvelope`/`ErrorPayload` schema via `app/core/errors.py` (handles 400, 405, 422, 500)
+- All schemas live under `apps/api/app/schemas/` with `__all__` exports, re-exported from `__init__.py`
+- Demo mode helper: `app.core.demo.is_demo_mode()` reads `DEMO_MODE` env var
+- Pagination helper: `app.schemas.pagination.pagination_params()` provides `page`/`per_page` query params
 
 ## Infrastructure
 
@@ -66,11 +72,14 @@ Alembic migrations run automatically in Docker via `scripts/entrypoint-api.sh`. 
 
 ## Testing
 
+- **55 tests** total — all pass, ruff + mypy clean
 - **Docker NOT required** — `conftest.py` uses `sqlite+aiosqlite:///:memory:` for async test DB
 - `pytest-asyncio` auto-mode is enabled — async tests work without decorators
 - Existing tests use synchronous `TestClient` (fastapi.testclient) — do NOT convert them
 - `conftest.py` provides `db_session`, `test_app`, `async_client` fixtures for new async tests
 - Health/DB/Redis tests gracefully return 503 when infra is unavailable (not a failure)
+- Middleware tests: `test_middleware.py` covers correlation ID, request size limit (413), rate limiting (429)
+- Auth tests: expired token → 401, invalid token → 401, missing token → 401
 - Deploy workflow uses external SSH (appleboy/ssh-action), not self-hosted runners
 
 ## Deployment
