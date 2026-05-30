@@ -44,6 +44,13 @@ def test_bot_settings_reject_empty_api_base_url() -> None:
         build_settings(api_base_url=" / ")
 
 
+def test_config_bot_token_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    settings = build_settings()
+    with pytest.raises(MissingTelegramTokenError, match="TELEGRAM_BOT_TOKEN is required"):
+        settings.require_telegram_token()
+
+
 def test_config_api_base_url_ends_without_trailing_slash() -> None:
     settings = build_settings(api_base_url="http://localhost:8000/")
     assert not settings.api_base_url.endswith("/")

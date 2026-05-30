@@ -3,6 +3,14 @@ from app.main import create_app
 from fastapi.testclient import TestClient
 
 
+def test_correlation_id_propagation() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+    cid = "test-correlation-id-12345"
+    response = client.get("/health", headers={"X-Correlation-ID": cid})
+    assert response.status_code == 200
+    assert response.headers.get("X-Correlation-ID") == cid
+
+
 def test_correlation_id_header() -> None:
     client = TestClient(create_app(Settings(environment="test")))
 

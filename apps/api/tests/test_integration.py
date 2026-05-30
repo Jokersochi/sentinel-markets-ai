@@ -157,6 +157,27 @@ def test_validation_error() -> None:
     assert data["error"]["code"] == "validation_error"
 
 
+def test_subscription_endpoint_not_found() -> None:
+    """POST to a non-existent subscription path returns 404."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    response = client.post("/api/v1/subscription/nonexistent/deep")
+    assert response.status_code == 404
+    data = response.json()
+    assert data["error"]["code"] == "not_found"
+
+
+def test_internal_server_error() -> None:
+    """Trigger an unhandled error and verify 500 error envelope."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app, raise_server_exceptions=False)
+    response = client.post("/api/v1/subscription", params={"plan": "premium", "user_id": 1})
+    assert response.status_code == 500
+    data = response.json()
+    assert "error" in data
+    assert data["error"]["code"] == "internal_server_error"
+
+
 def test_cors_headers() -> None:
     """Test that CORS headers are present on responses."""
     app = create_app(Settings(environment="test"))
