@@ -1,5 +1,6 @@
 """System health endpoints."""
 
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Request
 from sqlalchemy import text
 
@@ -37,8 +38,6 @@ async def health_db() -> HealthDetailResponse:
 @router.get("/health/redis", response_model=HealthDetailResponse)
 async def health_redis(request: Request) -> HealthDetailResponse:
     """Check Redis connectivity."""
-    import redis.asyncio as aioredis
-
     from app.core.config import get_settings
 
     settings = get_settings()

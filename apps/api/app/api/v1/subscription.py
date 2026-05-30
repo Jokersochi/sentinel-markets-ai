@@ -6,12 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.auth import get_current_user
 from app.db.session import get_db
 from app.models.subscription import Subscription
 
 router = APIRouter(tags=["subscription"])
 
 db_dependency = Depends(get_db)
+auth_dependency = Depends(get_current_user)
 
 
 @router.post("/subscription")
@@ -19,6 +21,7 @@ async def create_subscription(
     plan: str,
     user_id: int,
     db: AsyncSession = db_dependency,
+    _current_user: dict[str, Any] = auth_dependency,
 ) -> dict[str, Any]:
     """Create a new subscription."""
     subscription = Subscription(user_id=user_id, plan=plan)
@@ -32,6 +35,7 @@ async def create_subscription(
 async def get_subscription(
     user_id: int,
     db: AsyncSession = db_dependency,
+    _current_user: dict[str, Any] = auth_dependency,
 ) -> dict[str, Any]:
     """Get subscription for a user."""
     result = await db.execute(
@@ -49,6 +53,7 @@ async def update_subscription(
     subscription_id: int,
     status: str,
     db: AsyncSession = db_dependency,
+    _current_user: dict[str, Any] = auth_dependency,
 ) -> dict[str, Any]:
     """Update subscription status."""
     result = await db.execute(

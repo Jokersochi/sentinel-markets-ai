@@ -1,7 +1,6 @@
 """Custom in-memory rate limiter for API endpoints."""
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from fastapi import Request, Response
@@ -52,8 +51,3 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not counter.allow():
             return Response(status_code=429, content="Rate limit exceeded")
         return await call_next(request)
-
-
-def rate_limit(max_requests: int = 60, window_seconds: int = 60) -> Callable[..., Any]:
-    """Decorator-style rate limit configuration (used via middleware)."""
-    return lambda f: f

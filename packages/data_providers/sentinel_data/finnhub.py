@@ -1,6 +1,7 @@
 """Finnhub provider for real-time stock quotes via WebSocket and REST API."""
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Callable, Coroutine
@@ -88,8 +89,6 @@ class FinnhubProvider:
         try:
             async for message in ws:
                 try:
-                    import json
-
                     data = json.loads(message)
                     if data.get("type") == "trade":
                         for trade in data.get("data", []):

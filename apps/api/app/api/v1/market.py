@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from sentinel_data.mock import UnknownSymbolError
 
@@ -32,8 +33,6 @@ async def analyze_symbol(symbol: str) -> AnalyzeResponse:
 async def get_price(symbol: str) -> dict[str, Any]:
     """Return current price for a symbol."""
     try:
-        import httpx
-
         symbol_map = {
             "BTC": "bitcoin",
             "ETH": "ethereum",

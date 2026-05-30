@@ -187,15 +187,3 @@ class MarketApiClient:
         except ValidationError as exc:
             msg = "Market API returned an unexpected response shape."
             raise MarketApiUnavailableError(msg) from exc
-
-    @staticmethod
-    def _parse_response(response: httpx.Response) -> dict[str, Any]:
-        """Parse response JSON into a typed dict."""
-        import json
-
-        try:
-            result: dict[str, Any] = json.loads(response.text)
-            return result
-        except Exception as exc:
-            msg = "Invalid JSON response"
-            raise MarketApiUnavailableError(msg) from exc
