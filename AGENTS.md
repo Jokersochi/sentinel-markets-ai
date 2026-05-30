@@ -72,7 +72,7 @@ Alembic migrations run automatically in Docker via `scripts/entrypoint-api.sh`. 
 
 ## Testing
 
-- **77 tests** total — all pass, ruff + mypy clean
+- **83 tests** total — all pass, ruff + mypy clean
 - **Docker NOT required** — `conftest.py` uses `sqlite+aiosqlite:///:memory:` for async test DB
 - `pytest-asyncio` auto-mode is enabled — async tests work without decorators
 - Existing tests use synchronous `TestClient` (fastapi.testclient) — do NOT convert them
