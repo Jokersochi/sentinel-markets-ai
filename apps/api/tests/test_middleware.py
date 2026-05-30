@@ -41,3 +41,14 @@ def test_auth_rate_limit() -> None:
         statuses.append(response.status_code)
 
     assert 429 in statuses or 401 in statuses, f"Got statuses: {statuses}"
+
+
+def test_security_headers_all() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+    response = client.get("/health")
+    assert response.headers.get("x-content-type-options") == "nosniff"
+    assert response.headers.get("x-frame-options") == "DENY"
+    assert response.headers.get("x-xss-protection") == "1; mode=block"
+    hsts = "max-age=31536000; includeSubDomains"
+    assert response.headers.get("strict-transport-security") == hsts
+    assert response.headers.get("content-security-policy") == "default-src 'self'"

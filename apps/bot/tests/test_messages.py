@@ -120,3 +120,18 @@ def test_error_message_formatting() -> None:
 
     assert isinstance(message, str)
     assert len(message) > 0
+
+
+def test_keyboard_module_import() -> None:
+    from bot.keyboards import watchlist as wl_mod
+
+    actions = wl_mod.watchlist_actions()
+    assert isinstance(actions, list)
+    assert all(isinstance(a, str) for a in actions)
+
+
+def test_handler_router_registered() -> None:
+    from bot.handlers.brief import router
+
+    assert router.name == "sentinel-market-commands"
+    assert len(router.observers) > 0

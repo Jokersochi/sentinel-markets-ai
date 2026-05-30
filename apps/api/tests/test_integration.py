@@ -1,7 +1,9 @@
 """Integration tests for API endpoints."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
+import httpx
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
@@ -165,3 +167,34 @@ def test_cors_headers() -> None:
     )
     assert "access-control-allow-origin" in response.headers
     assert response.headers["access-control-allow-origin"] == "https://sentinelmarkets.ai"
+
+
+def test_cors_production_origin() -> None:
+    """Test that in non-debug mode, CORS only allows sentinelmarkets.ai."""
+    app = create_app(Settings(environment="production", debug=False))
+    client = TestClient(app)
+
+    allowed = client.get("/health", headers={"Origin": "https://sentinelmarkets.ai"})
+    assert allowed.headers.get("access-control-allow-origin") == "https://sentinelmarkets.ai"
+
+    blocked = client.get("/health", headers={"Origin": "https://evil.com"})
+    assert "access-control-allow-origin" not in blocked.headers
+
+
+def test_price_endpoint_503() -> None:
+    """Test that price endpoint returns 503 with proper error structure when API call fails."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+
+    async def failing_get(*args: object, **kwargs: object) -> httpx.Response:
+        msg = "Connection error"
+        raise httpx.ConnectError(msg, request=httpx.Request("GET", "https://api.coingecko.com"))
+
+    with patch("httpx.AsyncClient.get", failing_get):
+        response = client.get("/api/v1/price/BTC")
+
+    assert response.status_code == 503
+    data = response.json()
+    assert "error" in data
+    assert data["error"]["code"] == "http_error"
+    assert data["error"]["message"] == "Price service unavailable"
