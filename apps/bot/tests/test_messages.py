@@ -1,6 +1,8 @@
+from bot.keyboards.watchlist import watchlist_actions
 from bot.messages import (
     build_analyze_message,
     build_analyze_usage_message,
+    build_api_unavailable_message,
     build_brief_message,
     build_help_message,
     build_unknown_symbol_message,
@@ -79,3 +81,42 @@ def test_unknown_symbol_message_escapes_symbol_and_shows_examples() -> None:
 def test_normalize_symbol_strips_and_uppercases() -> None:
     assert normalize_symbol(" btc ") == "BTC"
     assert normalize_symbol(None) == ""
+
+
+def test_format_brief() -> None:
+    brief = BriefPayload(
+        mode="demo",
+        summary="Markets are mixed",
+        macro=MacroSnapshotPayload(dxy=104.2, us10y=4.38, vix=16.4, source="mock"),
+        headlines=[NewsItemPayload(title="Stocks rally", source="mock")],
+        watchlist=[
+            QuotePayload(symbol="BTC", price=100000.0, source="mock", change_percent_24h=1.8)
+        ],
+        disclaimer="Not advice.",
+    )
+    message = build_brief_message(brief)
+    assert "Market brief" in message
+    assert "Watchlist" in message
+    assert "Headlines" in message
+    assert "BTC" in message
+
+
+def test_format_error() -> None:
+    message = build_api_unavailable_message()
+    assert isinstance(message, str)
+    assert len(message) > 0
+
+
+def test_watchlist_actions_returns_expected_actions() -> None:
+    actions = watchlist_actions()
+
+    assert "add" in actions
+    assert "remove" in actions
+    assert "list" in actions
+
+
+def test_error_message_formatting() -> None:
+    message = build_api_unavailable_message()
+
+    assert isinstance(message, str)
+    assert len(message) > 0

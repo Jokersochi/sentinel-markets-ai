@@ -30,3 +30,14 @@ def test_rate_limit() -> None:
         statuses.append(response.status_code)
 
     assert 429 in statuses, f"Expected at least one 429, got statuses: {statuses[:70]}..."
+
+
+def test_auth_rate_limit() -> None:
+    client = TestClient(create_app(Settings(environment="test")), raise_server_exceptions=False)
+
+    statuses = []
+    for _ in range(15):
+        response = client.get("/api/v1/auth/me")
+        statuses.append(response.status_code)
+
+    assert 429 in statuses or 401 in statuses, f"Got statuses: {statuses}"

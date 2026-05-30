@@ -135,6 +135,26 @@ def test_auth_me_expired_token() -> None:
     assert response.status_code == 401
 
 
+def test_method_not_allowed() -> None:
+    """Test that PUT to a GET-only endpoint returns 405."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    response = client.put("/api/v1/brief")
+    assert response.status_code == 405
+    data = response.json()
+    assert data["error"]["code"] == "method_not_allowed"
+
+
+def test_validation_error() -> None:
+    """Test that POST without required params returns 422."""
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+    response = client.post("/api/v1/subscription")
+    assert response.status_code == 422
+    data = response.json()
+    assert data["error"]["code"] == "validation_error"
+
+
 def test_cors_headers() -> None:
     """Test that CORS headers are present on responses."""
     app = create_app(Settings(environment="test"))

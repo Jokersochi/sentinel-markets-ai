@@ -1,5 +1,6 @@
 """Base agent contracts."""
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 
@@ -10,3 +11,14 @@ class AgentResult:
     name: str
     summary: str
     confidence: float
+
+
+class AgentBase(ABC):
+    """Abstract base class for all analysis agents."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    @abstractmethod
+    def analyze(self) -> AgentResult:
+        """Run analysis and return a result."""
