@@ -1,7 +1,17 @@
-from bot.handlers.brief import handle_brief_command
+from typing import Any, cast
+
+from bot.config import BotSettings
+from bot.main import create_dispatcher
 
 
-def test_handle_brief_command_returns_disclaimer() -> None:
-    response = handle_brief_command()
+def build_settings(**kwargs: Any) -> BotSettings:
+    settings_type = cast(Any, BotSettings)
+    return cast(BotSettings, settings_type(_env_file=None, **kwargs))
 
-    assert "not investment advice" in response
+
+def test_create_dispatcher_keeps_bot_settings() -> None:
+    settings = build_settings(telegram_bot_token="token")
+
+    dispatcher = create_dispatcher(settings)
+
+    assert dispatcher.workflow_data["settings"] is settings

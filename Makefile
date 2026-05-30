@@ -19,4 +19,4 @@ api:
 	uv run python scripts/run_api.py
 
 bot:
-	PYTHONPATH=apps/bot uv run python apps/bot/bot/main.py
+	uv run python scripts/run_bot.py

@@ -1,10 +1,15 @@
 """FastAPI application factory."""
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.metrics import router as metrics_router
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.logging import setup_logging
+
+setup_logging()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,7 +24,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"] if resolved_settings.debug else ["https://sentinelmarkets.ai"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    from app.core.middleware import (
+        CorrelationIdMiddleware,
+        RequestSizeLimitMiddleware,
+        SecurityHeadersMiddleware,
+    )
+    from app.core.rate_limit import RateLimitMiddleware
+
+    app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        RateLimitMiddleware,
+        limits={
+            "/api/v1/auth/me": (10, 60),
+            "/auth/me": (10, 60),
+        },
+    )
+
     register_exception_handlers(app)
+    app.include_router(metrics_router)
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(api_router)
 

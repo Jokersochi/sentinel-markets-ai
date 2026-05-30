@@ -1,53 +1,65 @@
 """Market analysis response schemas."""
 
-from pydantic import BaseModel
+from __future__ import annotations
+
+from pydantic import Field
+
+from app.schemas.base import BaseSchema
+
+__all__ = [
+    "QuoteResponse",
+    "NewsItemResponse",
+    "MacroSnapshotResponse",
+    "BriefResponse",
+    "AnalyzeResponse",
+]
 
 
-class QuoteResponse(BaseModel):
+class QuoteResponse(BaseSchema):
     """Market quote API response."""
 
-    symbol: str
-    price: float
-    source: str
-    change_percent_24h: float
+    symbol: str = Field(description="Ticker symbol, e.g., BTC, ETH")
+    price: float = Field(description="Current price in USD")
+    source: str = Field(description="Data source identifier")
+    change_percent_24h: float = Field(description="24-hour price change percentage")
 
 
-class NewsItemResponse(BaseModel):
+class NewsItemResponse(BaseSchema):
     """Market news item API response."""
 
-    title: str
-    source: str
-    url: str | None = None
+    title: str = Field(description="News headline")
+    source: str = Field(description="News source name")
+    url: str | None = Field(default=None, description="Link to full article")
 
 
-class MacroSnapshotResponse(BaseModel):
+class MacroSnapshotResponse(BaseSchema):
     """Macro snapshot API response."""
 
-    dxy: float
-    us10y: float
-    vix: float
-    source: str
+    dxy: float = Field(description="US Dollar Index value")
+    us10y: float = Field(description="US 10-year Treasury yield")
+    vix: float = Field(description="CBOE Volatility Index")
+    source: str = Field(description="Data source identifier")
 
 
-class BriefResponse(BaseModel):
+class BriefResponse(BaseSchema):
     """Daily market brief API response."""
 
-    mode: str
-    summary: str
-    macro: MacroSnapshotResponse
-    headlines: list[NewsItemResponse]
-    watchlist: list[QuoteResponse]
-    disclaimer: str
+    mode: str = Field(description="Operation mode: demo or live")
+    summary: str = Field(description="Brief market summary")
+    macro: MacroSnapshotResponse = Field(description="Macro indicators snapshot")
+    headlines: list[NewsItemResponse] = Field(description="Top market headlines")
+    watchlist: list[QuoteResponse] = Field(description="Tracked symbols")
+    disclaimer: str = Field(description="Risk disclaimer")
 
 
-class AnalyzeResponse(BaseModel):
+class AnalyzeResponse(BaseSchema):
     """Single-symbol analysis API response."""
 
-    mode: str
-    symbol: str
-    quote: QuoteResponse
-    stance: str
-    risk_score: int
-    confidence: float
-    factors: list[str]
-    disclaimer: str
+    mode: str = Field(description="Operation mode: demo or live")
+    symbol: str = Field(description="Analyzed ticker symbol")
+    quote: QuoteResponse = Field(description="Current quote data")
+    stance: str = Field(description="Analyst stance: constructive, neutral, or cautious")
+    risk_score: int = Field(description="Risk score from 0-100")
+    confidence: float = Field(description="Confidence level 0.0-1.0")
+    factors: list[str] = Field(description="Key factors influencing the analysis")
+    disclaimer: str = Field(description="Risk disclaimer")

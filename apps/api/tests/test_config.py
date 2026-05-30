@@ -32,3 +32,18 @@ def test_settings_can_be_constructed_by_field_name() -> None:
     assert settings.environment == "test"
     assert settings.debug is True
     assert settings.version == "1.2.3"
+
+
+def test_settings_redis_url_default() -> None:
+    settings = Settings(environment="test")
+    assert settings.redis_url == "redis://localhost:6379/0"
+
+
+def test_settings_database_url_default() -> None:
+    settings = Settings(environment="test")
+    assert settings.database_url == "postgresql://sentinel:sentinel@localhost:5432/sentinel_markets"
+
+
+def test_settings_debug_default() -> None:
+    settings = Settings(environment="test")
+    assert settings.debug is False

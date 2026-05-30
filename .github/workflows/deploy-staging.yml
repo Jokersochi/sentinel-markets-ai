@@ -1,0 +1,75 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: ["develop"]
+
+jobs:
+  build-and-push:
+    name: Build and Push Docker Images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push API image
+        run: |
+          docker build -f apps/api/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-api:staging .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-api:staging
+
+      - name: Build and push Bot image
+        run: |
+          docker build -f apps/bot/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:staging .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:staging
+
+      - name: Build and push Web image
+        run: |
+          docker build -f apps/web/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging
+
+  deploy:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd /opt/sentinel-markets-ai
+            docker compose -f docker-compose.staging.yml pull
+            docker compose -f docker-compose.staging.yml up -d
+            docker compose -f docker-compose.staging.yml ps
+
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: deploy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install --upgrade pip uv
+
+      - name: Install dependencies
+        run: uv sync --dev --no-install-project
+
+      - name: Run integration tests
+        run: uv run pytest apps/api/tests/ -v -m integration
+        env:
+          API_BASE_URL: ${{ secrets.STAGING_API_URL }}

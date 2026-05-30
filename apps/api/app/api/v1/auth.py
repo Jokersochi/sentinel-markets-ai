@@ -1,0 +1,43 @@
+"""Authentication endpoints."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.security import decode_token
+
+__all__ = ["router", "get_current_user"]
+
+router = APIRouter(tags=["auth"])
+security = HTTPBearer(auto_error=False)
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+) -> dict[str, Any]:
+    """Extract and validate JWT token."""
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+    token = credentials.credentials
+    payload = decode_token(token)
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+    return payload
+
+
+@router.get("/auth/me")
+async def read_current_user(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Return current user info from token."""
+    return {
+        "user": {
+            "sub": user.get("sub"),
+            "role": user.get("role"),
+        }
+    }
