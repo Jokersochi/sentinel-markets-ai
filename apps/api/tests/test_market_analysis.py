@@ -1,12 +1,7 @@
 """Tests for MarketAnalysisService."""
 
 from app.services.market_analysis import MarketAnalysisService
-from sentinel_data.mock import MockMarketDataProvider, MockNewsProvider, MockMacroProvider
-
-
-def test_market_analysis_service_import() -> None:
-    from app.services.market_analysis import MarketAnalysisService
-    assert MarketAnalysisService is not None
+from sentinel_data.mock import MockMacroProvider, MockMarketDataProvider, MockNewsProvider
 
 
 def test_build_brief_returns_dict() -> None:
