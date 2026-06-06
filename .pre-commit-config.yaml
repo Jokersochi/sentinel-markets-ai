@@ -1,0 +1,20 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.0
+    hooks:
+      - id: ruff-format
+        args: [--check]
+      - id: ruff
+        args: [check]
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.15.0
+    hooks:
+      - id: mypy
+        args: [apps/api, apps/bot, packages]
+        additional_dependencies:
+          - pydantic
+          - pydantic-settings
+          - fastapi
+          - httpx
+          - types-redis
+          - types-passlib
