@@ -1,4 +1,8 @@
+import json
+from http import HTTPStatus
+
 from app.core.config import Settings
+from app.core.errors import error_response, http_error_code
 from app.main import create_app
 from fastapi.testclient import TestClient
 
@@ -128,3 +132,24 @@ def test_security_headers_included_in_response() -> None:
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["content-security-policy"] == "default-src 'self'"
+
+
+def test_http_error_code_not_found() -> None:
+    assert http_error_code(404) == "not_found"
+
+
+def test_http_error_code_method_not_allowed() -> None:
+    assert http_error_code(405) == "method_not_allowed"
+
+
+def test_error_response_returns_json_response() -> None:
+    response = error_response(
+        status_code=HTTPStatus.NOT_FOUND,
+        code="not_found",
+        message="Not Found",
+    )
+    body = json.loads(response.body)
+    assert "error" in body
+    assert body["error"]["code"] == "not_found"
+    assert body["error"]["message"] == "Not Found"
+    assert body["error"]["detail"] is None
