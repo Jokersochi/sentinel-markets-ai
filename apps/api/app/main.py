@@ -21,6 +21,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=resolved_settings.version,
         debug=resolved_settings.debug,
         description="Backend foundation for Sentinel Markets AI.",
+        contact={
+            "name": "Sentinel Markets",
+            "url": "https://sentinelmarkets.ai",
+        },
+        license_info={
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+        },
+        servers=[
+            {"url": "https://sentinelmarkets.ai", "description": "Production"},
+            {"url": "http://localhost:8000", "description": "Local development"},
+        ],
     )
     app.state.settings = resolved_settings
 

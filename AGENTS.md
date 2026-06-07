@@ -70,6 +70,8 @@ Default credentials: user `sentinel`, db `sentinel_markets`, password `sentinel`
 
 Alembic migrations run automatically in Docker via `scripts/entrypoint-api.sh`. Manual: `cd apps/api && uv run alembic upgrade head`.
 
+Docker images have HEALTHCHECK and OCI labels; `.dockerignore` speeds up builds. Nginx includes gzip, rate limiting, WS support, security headers. Pre-commit config at `.pre-commit-config.yaml` (ruff + mypy). Makefile available with `lint`, `format`, `typecheck`, `test` targets.
+
 ## Testing
 
 - **83 tests** total — all pass, ruff + mypy clean
