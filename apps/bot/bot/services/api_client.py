@@ -1,7 +1,5 @@
 """HTTP client for the market API used by the Telegram bot."""
 
-from __future__ import annotations
-
 from http import HTTPStatus
 from types import TracebackType
 from typing import Any, Self, TypeVar
@@ -153,7 +151,11 @@ class MarketApiClient:
             raise MarketApiUnavailableError(
                 f"Market API returned {response.status_code} for {normalized_symbol}."
             )
-        result: dict[str, Any] = response.json()
+        try:
+            result: dict[str, Any] = response.json()
+        except ValueError as exc:
+            msg = "Market API returned invalid JSON for price."
+            raise MarketApiUnavailableError(msg) from exc
         return result
 
     def _ensure_client(self) -> httpx.AsyncClient:
