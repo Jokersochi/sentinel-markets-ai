@@ -46,12 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from app.core.middleware import (
         CorrelationIdMiddleware,
+        RequestLoggingMiddleware,
         RequestSizeLimitMiddleware,
         SecurityHeadersMiddleware,
     )
     from app.core.rate_limit import RateLimitMiddleware
 
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
