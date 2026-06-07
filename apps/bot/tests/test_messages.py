@@ -130,6 +130,58 @@ def test_keyboard_module_import() -> None:
     assert all(isinstance(a, str) for a in actions)
 
 
+def test_brief_message_truncates_large_watchlist() -> None:
+    brief = BriefPayload(
+        mode="demo",
+        summary="Markets are mixed",
+        macro=MacroSnapshotPayload(dxy=104.2, us10y=4.38, vix=16.4, source="mock"),
+        headlines=[NewsItemPayload(title="Stocks rally", source="mock")],
+        watchlist=[
+            QuotePayload(symbol=f"ASSET{i}", price=100.0, source="mock", change_percent_24h=0.0)
+            for i in range(15)
+        ],
+        disclaimer="Not advice.",
+    )
+    message = build_brief_message(brief)
+
+    assert "... and 5 more entries" in message
+    assert "ASSET0" in message
+    assert "ASSET9" in message
+    assert "ASSET10" not in message
+
+
+def test_brief_message_truncates_large_headlines() -> None:
+    brief = BriefPayload(
+        mode="demo",
+        summary="Markets are mixed",
+        macro=MacroSnapshotPayload(dxy=104.2, us10y=4.38, vix=16.4, source="mock"),
+        headlines=[NewsItemPayload(title=f"Headline {i}", source="mock") for i in range(8)],
+        watchlist=[
+            QuotePayload(symbol="BTC", price=100000.0, source="mock", change_percent_24h=1.8)
+        ],
+        disclaimer="Not advice.",
+    )
+    message = build_brief_message(brief)
+
+    assert "... and 3 more headlines" in message
+
+
+def test_brief_message_respects_max_length() -> None:
+    brief = BriefPayload(
+        mode="demo",
+        summary="x" * 5000,
+        macro=MacroSnapshotPayload(dxy=104.2, us10y=4.38, vix=16.4, source="mock"),
+        headlines=[NewsItemPayload(title="Stocks rally", source="mock")],
+        watchlist=[
+            QuotePayload(symbol="BTC", price=100000.0, source="mock", change_percent_24h=1.8)
+        ],
+        disclaimer="Not advice.",
+    )
+    message = build_brief_message(brief)
+
+    assert len(message) <= 4000
+
+
 def test_handler_router_registered() -> None:
     from bot.handlers.brief import router
 
