@@ -5,6 +5,9 @@ from html import escape
 from bot.services.api_client import AnalyzePayload, BriefPayload
 
 SYMBOL_EXAMPLES = "BTC, ETH, SOL, SPY, QQQ"
+MAX_MESSAGE_LENGTH = 4000
+MAX_HEADLINES = 5
+MAX_WATCHLIST = 10
 
 
 def build_start_message() -> str:
@@ -35,19 +38,35 @@ def build_help_body() -> str:
     )
 
 
+def _truncate_items(
+    items: list[str], max_items: int, label_singular: str, label_plural: str
+) -> list[str]:
+    if len(items) <= max_items:
+        return items
+    remaining = len(items) - max_items
+    truncated = items[:max_items]
+    truncated.append(f"<i>... and {remaining} more {label_plural}</i>")
+    return truncated
+
+
 def build_brief_message(brief: BriefPayload) -> str:
     """Build the Telegram response for a market brief."""
 
-    headlines = "\n".join(f"- {escape(item.title)}" for item in brief.headlines)
-    watchlist = "\n".join(
+    watchlist_items = [
         (
             f"- <b>{escape(item.symbol)}</b>: {_format_price(item.price)} "
             f"({_format_percent(item.change_percent_24h)})"
         )
         for item in brief.watchlist
-    )
+    ]
+    watchlist_items = _truncate_items(watchlist_items, MAX_WATCHLIST, "entry", "entries")
+    watchlist = "\n".join(watchlist_items)
 
-    return (
+    headline_items = [f"- {escape(item.title)}" for item in brief.headlines]
+    headline_items = _truncate_items(headline_items, MAX_HEADLINES, "headline", "headlines")
+    headlines = "\n".join(headline_items)
+
+    msg = (
         "<b>Market brief</b>\n"
         f"{escape(brief.summary)}\n\n"
         "<b>Macro</b>\n"
@@ -59,13 +78,14 @@ def build_brief_message(brief: BriefPayload) -> str:
         f"{headlines}\n\n"
         f"{escape(brief.disclaimer)}"
     )
+    return msg[:MAX_MESSAGE_LENGTH]
 
 
 def build_analyze_message(analysis: AnalyzePayload) -> str:
     """Build the Telegram response for one-symbol analysis."""
 
     factors = "\n".join(f"- {escape(factor)}" for factor in analysis.factors)
-    return (
+    msg = (
         f"<b>{escape(analysis.symbol)}</b>\n"
         f"Price: {_format_price(analysis.quote.price)}\n"
         f"24h: {_format_percent(analysis.quote.change_percent_24h)}\n"
@@ -76,24 +96,25 @@ def build_analyze_message(analysis: AnalyzePayload) -> str:
         f"{factors}\n\n"
         f"{escape(analysis.disclaimer)}"
     )
+    return msg[:MAX_MESSAGE_LENGTH]
 
 
 def build_analyze_usage_message() -> str:
     """Build usage help for `/analyze` without a symbol."""
 
-    return "Укажи символ, например: <code>/analyze BTC</code>."
+    return "Specify a symbol, e.g.: <code>/analyze BTC</code>."
 
 
 def build_unknown_symbol_message(symbol: str) -> str:
     """Build a response for an unknown symbol."""
 
-    return f"Символ не найден: <b>{escape(symbol)}</b>.\nПримеры: {SYMBOL_EXAMPLES}."
+    return f"Symbol not found: <b>{escape(symbol)}</b>.\nExamples: {SYMBOL_EXAMPLES}."
 
 
 def build_api_unavailable_message() -> str:
     """Build a response for temporary API failures."""
 
-    return "Market API временно недоступен. Запусти API и попробуй снова."
+    return "Market API is temporarily unavailable. Start the API and try again."
 
 
 def normalize_symbol(symbol: str | None) -> str:
