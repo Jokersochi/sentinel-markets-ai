@@ -4,6 +4,8 @@ Run the bot in polling mode after the API is available.
 """
 
 import asyncio
+import contextlib
+import signal
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -22,7 +24,7 @@ def create_dispatcher(settings: BotSettings) -> Dispatcher:
 
 
 async def run_polling(settings: BotSettings | None = None) -> None:
-    """Run the Telegram bot in polling mode."""
+    """Run the Telegram bot in polling mode with graceful shutdown."""
 
     resolved_settings = settings or get_bot_settings()
     bot = Bot(
@@ -30,7 +32,25 @@ async def run_polling(settings: BotSettings | None = None) -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dispatcher = create_dispatcher(resolved_settings)
-    await dispatcher.start_polling(bot)
+
+    stop_event = asyncio.Event()
+
+    def _signal_handler() -> None:
+        stop_event.set()
+
+    loop = asyncio.get_event_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(NotImplementedError):
+            loop.add_signal_handler(sig, _signal_handler)
+
+    polling_task = asyncio.create_task(dispatcher.start_polling(bot))
+    try:
+        await stop_event.wait()
+    finally:
+        polling_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+            await asyncio.wait_for(polling_task, timeout=5.0)
+        await bot.session.close()
 
 
 def main() -> None:
