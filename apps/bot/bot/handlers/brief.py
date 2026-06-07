@@ -96,4 +96,8 @@ async def price_command(
         await message.answer(build_api_unavailable_message())
         return
 
-    await message.answer(f"💰 {symbol}: ${data.get('price', 'N/A')}")
+    price = data.get("price")
+    if price is None:
+        await message.answer(f"Price not available for {symbol}.")
+        return
+    await message.answer(f"Price: {symbol} = ${float(price):,.2f}")
