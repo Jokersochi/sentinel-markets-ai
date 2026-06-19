@@ -40,9 +40,11 @@ Use `py -m` instead of `uv run` on Windows:
 | Format files | `py -m ruff format .` |
 | Type check | `py -m mypy apps/api apps/bot packages` |
 
-Add `--no-cache` to ruff/mypy commands when running from OneDrive path (temp file issues).
+Add `--no-cache` to ruff when running from OneDrive path (temp file issues). Mypy does NOT support `--no-cache` — use `--no-incremental` if needed.
 
 **CI order** (`.github/workflows/ci.yml`): `ruff format --check .` → `ruff check .` → `mypy apps/api apps/bot packages` → `pytest`.
+
+Also available: `make lint`, `make format`, `make typecheck`, `make test`, `pre-commit run --all-files`.
 
 ## Code Conventions
 
@@ -51,12 +53,15 @@ Add `--no-cache` to ruff/mypy commands when running from OneDrive path (temp fil
 - `auth.py` uses `HTTPBearer(auto_error=False)` — missing token returns **401**, not 403
 - `auth.py` has per-file-ignore `B008` (`Depends()` in default arg is intentional FastAPI pattern)
 - Do **not** install or import `slowapi` — replaced with custom `RateLimitMiddleware` (`app/core/rate_limit.py`). Auth routes get tighter limits (10 req/min).
-- `session.py` auto-replaces `postgresql://` → `postgresql+asyncpg://` at runtime. Set `DATABASE_URL` without `+asyncpg`.
+- `app/db/session.py` auto-replaces `postgresql://` → `postgresql+asyncpg://` at runtime. Set `DATABASE_URL` without `+asyncpg`.
 - Routes are registered at **both** `/api/v1/...` and `/...` (root) intentionally for backward compat
 - Error responses use structured `ErrorEnvelope`/`ErrorPayload` schema via `app/core/errors.py` (handles 400, 405, 422, 500)
 - All schemas live under `apps/api/app/schemas/` with `__all__` exports, re-exported from `__init__.py`
 - Demo mode helper: `app.core.demo.is_demo_mode()` reads `DEMO_MODE` env var
 - Pagination helper: `app.schemas.pagination.pagination_params()` provides `page`/`per_page` query params
+- Structlog `BoundLogger` on v25.5.0 has no `.opt()` method — use `.bind()` or `.new()` for context
+- `starlette` is pinned to `>=0.40.0,<0.48.0` in pyproject.toml (compat with fastapi 0.116.x)
+- Bot messages: max 4000 chars, 5 headlines, 10 watchlist entries (truncated with "… and N more")
 
 ## Infrastructure
 
@@ -74,14 +79,15 @@ Docker images have HEALTHCHECK and OCI labels; `.dockerignore` speeds up builds.
 
 ## Testing
 
-- **83 tests** total — all pass, ruff + mypy clean
+- **86 tests** total — all pass, ruff + mypy clean
 - **Docker NOT required** — `conftest.py` uses `sqlite+aiosqlite:///:memory:` for async test DB
 - `pytest-asyncio` auto-mode is enabled — async tests work without decorators
 - Existing tests use synchronous `TestClient` (fastapi.testclient) — do NOT convert them
 - `conftest.py` provides `db_session`, `test_app`, `async_client` fixtures for new async tests
 - Health/DB/Redis tests gracefully return 503 when infra is unavailable (not a failure)
-- Middleware tests: `test_middleware.py` covers correlation ID, request size limit (413), rate limiting (429)
+- Middleware tests: `test_middleware.py` covers correlation ID, request size limit (413), rate limiting (429), request logging
 - Auth tests: expired token → 401, invalid token → 401, missing token → 401
+- Bot truncation tests: `test_messages.py` verifies list truncation and max length
 - Deploy workflow uses external SSH (appleboy/ssh-action), not self-hosted runners
 
 ## Deployment
