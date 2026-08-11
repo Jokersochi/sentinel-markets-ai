@@ -1,9 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-
 from app.core.config import Settings
 from app.main import create_app
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 def test_create_app_uses_injected_settings() -> None:
