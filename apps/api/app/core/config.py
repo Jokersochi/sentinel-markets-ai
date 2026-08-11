@@ -56,7 +56,9 @@ class Settings(BaseSettings):
         if not self.cors_origins:
             raise ValueError("CORS_ORIGINS must define at least one explicit origin")
         if "*" in self.cors_origins:
-            raise ValueError("CORS_ORIGINS must not contain a wildcard when credentials are enabled")
+            raise ValueError(
+                "CORS_ORIGINS must not contain a wildcard when credentials are enabled"
+            )
 
         return self
 
