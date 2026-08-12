@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     algorithm: str = Field(default="HS256", validation_alias="ALGORITHM")
     demo_mode: bool = Field(default=False, validation_alias="DEMO_MODE")
 
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["https://sentinelmarkets.ai"],
+        validation_alias="CORS_ORIGINS",
+    )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -47,6 +52,14 @@ class Settings(BaseSettings):
             vault_value = get_secret(secret_key)
             if vault_value is not None:
                 setattr(self, field_name, vault_value)
+
+        if not self.cors_origins:
+            raise ValueError("CORS_ORIGINS must define at least one explicit origin")
+        if "*" in self.cors_origins:
+            raise ValueError(
+                "CORS_ORIGINS must not contain a wildcard when credentials are enabled"
+            )
+
         return self
 
 
