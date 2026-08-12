@@ -86,6 +86,8 @@ warn_unused_configs = true
 module = [
   "structlog",
   "prometheus_client",
+  "jose",
+  "jose.*",
   "redis",
   "redis.asyncio",
   "aiogram",
