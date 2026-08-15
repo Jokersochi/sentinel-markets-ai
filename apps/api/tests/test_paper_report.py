@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from app.workers.paper_report import build_paper_report
 from sentinel_agents.lab import AssetClass, PaperAccount, Position, Side
 from sentinel_agents.lab.database_ledger import DatabaseLedger
@@ -86,7 +87,7 @@ def test_paper_report_exposes_feature_and_ledger_telemetry(tmp_path: Path) -> No
     assert position["entry_price"] == 100.0
     assert position["stop_price"] == 101.0
     assert position["current_exit_price"] == 100.05
-    assert position["unrealized_pnl_before_exit_fee"] == -0.15
+    assert position["unrealized_pnl_before_exit_fee"] == pytest.approx(-0.15)
     assert [item["event_type"] for item in report["recent_ledger_events"][:2]] == [
         "CHECKPOINT",
         "OPEN",
