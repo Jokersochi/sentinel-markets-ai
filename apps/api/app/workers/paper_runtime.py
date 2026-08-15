@@ -10,13 +10,17 @@ import argparse
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
+from typing import Protocol
 
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (
     DEFAULT_UNIVERSE,
     CompositeMarketDataGateway,
     DatabaseRuntimeStore,
+    MarketObservation,
     PaperRuntime,
+    RuntimeStore,
 )
 from sentinel_agents.runtime.market_data import AsyncQuoteProvider
 from sentinel_data.coingecko import CoinGeckoProvider
@@ -27,6 +31,12 @@ from app.core.config import Settings, get_settings
 from app.core.logging import setup_logging
 
 logger = logging.getLogger(__name__)
+
+
+class HourlyHistoryProvider(Protocol):
+    async def get_hourly_history(
+        self, symbol: str, *, hours: int = 72
+    ) -> list[tuple[datetime, float]]: ...
 
 
 def build_runtime(
@@ -60,6 +70,65 @@ def build_runtime(
     return runtime, ledger, store
 
 
+async def warm_start_crypto_history(
+    settings: Settings,
+    store: RuntimeStore,
+    *,
+    hours: int,
+    history_provider: HourlyHistoryProvider | None = None,
+) -> int:
+    """Backfill missing crypto samples without replacing any live observations."""
+    if hours <= 0:
+        return 0
+    provider = history_provider or CoinGeckoProvider(settings.coingecko_api_key)
+    seeded_count = 0
+    spread_bps = settings.paper_runtime_crypto_spread_bps
+
+    for instrument in DEFAULT_UNIVERSE:
+        if instrument.asset_class.value != "crypto":
+            continue
+        existing = store.load_history(instrument.symbol, limit=hours)
+        missing = hours - len(existing)
+        if missing <= 0:
+            continue
+        cutoff = _as_utc(existing[0].captured_at) if existing else datetime.now(UTC)
+        try:
+            points = await provider.get_hourly_history(instrument.provider_symbol, hours=hours)
+        except Exception as exc:
+            logger.warning("paper history warm-start failed for %s: %s", instrument.symbol, exc)
+            continue
+        points = sorted(points, key=lambda item: item[0])
+        candidates: list[MarketObservation] = []
+        for index, (captured_at, price) in enumerate(points):
+            captured_at = _as_utc(captured_at)
+            if captured_at >= cutoff or price <= 0:
+                continue
+            reference_price = points[index - 24][1] if index >= 24 else None
+            change_percent_24h = (
+                (price / reference_price - 1.0) * 100.0
+                if reference_price is not None and reference_price > 0
+                else 0.0
+            )
+            half_spread = price * spread_bps / 20_000.0
+            candidates.append(
+                MarketObservation(
+                    captured_at=captured_at,
+                    symbol=instrument.symbol,
+                    asset_class=instrument.asset_class,
+                    bid=price - half_spread,
+                    ask=price + half_spread,
+                    source="coingecko_history",
+                    change_percent_24h=change_percent_24h,
+                    market_open=True,
+                    synthetic_spread_bps=spread_bps,
+                )
+            )
+        selected = candidates[-missing:]
+        store.save_observations(selected)
+        seeded_count += len(selected)
+    return seeded_count
+
+
 async def run_forever(runtime: PaperRuntime, *, interval_seconds: int) -> None:
     while True:
         try:
@@ -80,6 +149,9 @@ async def run_forever(runtime: PaperRuntime, *, interval_seconds: int) -> None:
 async def _async_main(args: argparse.Namespace, settings: Settings) -> None:
     runtime, ledger, store = build_runtime(settings, create_schema=args.init_schema)
     try:
+        if args.warm_start_hours:
+            seeded = await warm_start_crypto_history(settings, store, hours=args.warm_start_hours)
+            logger.info("paper runtime warm-start seeded %s historical samples", seeded)
         if args.once:
             summary = await runtime.run_once()
             logger.info("paper runtime one-shot completed: %s", summary.status)
@@ -100,7 +172,19 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Create missing paper tables before running (intended for SQLite pilots/tests)",
     )
+    parser.add_argument(
+        "--warm-start-hours",
+        type=int,
+        default=0,
+        help="Backfill up to this many CoinGecko hourly crypto samples before running",
+    )
     return parser.parse_args()
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def main() -> None:
@@ -109,6 +193,8 @@ def main() -> None:
     args = _parse_args()
     if args.interval is not None and args.interval < 60:
         raise SystemExit("--interval must be at least 60 seconds")
+    if not 0 <= args.warm_start_hours <= 168:
+        raise SystemExit("--warm-start-hours must be between 0 and 168")
     asyncio.run(_async_main(args, settings))
 
 

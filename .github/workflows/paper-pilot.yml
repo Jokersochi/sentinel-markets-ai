@@ -62,7 +62,9 @@ jobs:
           fi
 
       - name: Run one paper cycle
-        run: uv run python -m app.workers.paper_runtime --once --init-schema
+        run: >-
+          uv run python -m app.workers.paper_runtime
+          --once --init-schema --warm-start-hours 72
 
       - name: Verify ledger and build state summary
         shell: bash
@@ -72,8 +74,10 @@ jobs:
           import json
           import os
           import sqlite3
+          from datetime import datetime
           from pathlib import Path
 
+          from app.services.paper_stats import _build_strategy_status
           from sentinel_agents.lab.database_ledger import DatabaseLedger
 
           database_url = os.environ["DATABASE_URL"]
@@ -89,11 +93,21 @@ jobs:
           connection.row_factory = sqlite3.Row
           try:
               run = connection.execute(
-                  "SELECT started_at, finished_at, status, universe_size, tradable_quotes, errors_json "
-                  "FROM paper_runtime_runs ORDER BY id DESC LIMIT 1"
+                  "SELECT started_at, finished_at, status, universe_size, tradable_quotes, "
+                  "decisions_json, errors_json FROM paper_runtime_runs ORDER BY id DESC LIMIT 1"
               ).fetchone()
+              run_count = int(
+                  connection.execute("SELECT COUNT(*) FROM paper_runtime_runs").fetchone()[0]
+              )
               accounts = connection.execute(
                   "SELECT version, updated_at, state_json FROM paper_account_state ORDER BY version"
+              ).fetchall()
+              snapshots = connection.execute(
+                  "SELECT symbol, bid, ask FROM paper_market_snapshots "
+                  "ORDER BY captured_at DESC, id DESC"
+              ).fetchall()
+              sample_rows = connection.execute(
+                  "SELECT symbol, COUNT(*) AS samples FROM paper_market_snapshots GROUP BY symbol"
               ).fetchall()
           finally:
               connection.close()
@@ -101,32 +115,41 @@ jobs:
           if run is None:
               raise SystemExit("paper runtime did not persist a run")
 
+          latest_prices = {}
+          for snapshot in snapshots:
+              symbol = str(snapshot["symbol"])
+              if symbol not in latest_prices:
+                  latest_prices[symbol] = (float(snapshot["bid"]), float(snapshot["ask"]))
+
           strategies = []
           for account in accounts:
               state = json.loads(account["state_json"])
-              strategies.append(
-                  {
-                      "version": account["version"],
-                      "updated_at": account["updated_at"],
-                      "starting_equity": state.get("starting_equity", 1000.0),
-                      "cash": state.get("cash", 0.0),
-                      "realized_pnl": state.get("realized_pnl", 0.0),
-                      "fees": state.get("fees", 0.0),
-                      "open_positions": len(state.get("positions", {})),
-                  }
+              status = _build_strategy_status(
+                  version=str(account["version"]),
+                  updated_at=datetime.fromisoformat(str(account["updated_at"])),
+                  state=state,
+                  latest_prices=latest_prices,
               )
+              strategies.append(status.model_dump(mode="json"))
+          strategies.sort(key=lambda item: float(item["return_pct"]), reverse=True)
 
           payload = {
               "mode": "paper",
               "real_orders_enabled": False,
+              "run_count": run_count,
+              "history_samples": {
+                  str(row["symbol"]): int(row["samples"]) for row in sample_rows
+              },
               "latest_run": {
                   "started_at": run["started_at"],
                   "finished_at": run["finished_at"],
                   "status": run["status"],
                   "universe_size": run["universe_size"],
                   "tradable_quotes": run["tradable_quotes"],
+                  "decisions": json.loads(run["decisions_json"]),
                   "errors": json.loads(run["errors_json"]),
               },
+              "leader": strategies[0]["version"] if strategies else None,
               "strategies": strategies,
           }
           (state_dir / "summary.json").write_text(
