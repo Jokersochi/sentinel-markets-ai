@@ -89,7 +89,9 @@ class FeatureBuilder:
         first_returns = _simple_returns(first_prices)
         second_returns = _simple_returns(second_prices)
         correlation = _correlation(first_returns, second_returns)
-        spreads = [math.log(a) - math.log(b) for a, b in zip(first_prices, second_prices, strict=True)]
+        spreads = [
+            math.log(a) - math.log(b) for a, b in zip(first_prices, second_prices, strict=True)
+        ]
         pair_z_score = _z_score(spreads)
         return replace(first, correlation=correlation, pair_z_score=pair_z_score)
 
