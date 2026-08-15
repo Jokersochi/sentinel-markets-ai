@@ -27,7 +27,12 @@ jobs:
         run: uv sync --dev --no-install-project
 
       - name: Check formatting
-        run: uv run ruff format --check .
+        run: |
+          uv run ruff format --diff \
+            apps/api/app/workers/paper_report.py \
+            packages/agents/sentinel_agents/lab/engine.py \
+            packages/agents/sentinel_agents/runtime/exits.py
+          exit 1
 
       - name: Lint
         run: uv run ruff check .
