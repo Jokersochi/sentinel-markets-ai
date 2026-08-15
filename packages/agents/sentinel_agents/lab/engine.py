@@ -6,7 +6,7 @@ from datetime import datetime
 
 from .broker import PaperBroker
 from .ledger import SQLiteLedger
-from .models import MarketQuote, PaperAccount, Position, Side, StrategyDecision
+from .models import MarketQuote, PaperAccount, Position, Regime, Side, StrategyDecision
 from .quality import DataQualityPolicy
 from .risk import RiskEngine
 from .strategies import SPECS
@@ -34,6 +34,7 @@ class PaperTradingEngine:
         decision: StrategyDecision,
         quote: MarketQuote,
         now: datetime,
+        entry_regime: Regime | None = None,
         max_spread_pct: float = 0.0015,
     ) -> None:
         if decision.symbol is None or decision.side is None:
@@ -65,6 +66,7 @@ class PaperTradingEngine:
             now=now,
             max_spread_pct=max_spread_pct,
             entry_reason=decision.reason,
+            entry_regime=entry_regime.value if entry_regime is not None else None,
         )
         position = account.positions[fill.symbol]
         self.ledger.append(
@@ -80,10 +82,50 @@ class PaperTradingEngine:
                 "entry_fee": fill.fee,
                 "initial_stop_price": position.initial_stop_price,
                 "initial_risk_at_stop": position.initial_risk_at_stop,
+                "entry_regime": position.entry_regime,
                 "reason": decision.reason,
             },
         )
         self.ledger.save_account(account, now)
+
+    def tighten_stop(
+        self,
+        *,
+        account: PaperAccount,
+        symbol: str,
+        new_stop: float,
+        now: datetime,
+        reason: str,
+        r_multiple: float,
+    ) -> bool:
+        position = account.positions.get(symbol)
+        if position is None:
+            raise ValueError("position does not exist")
+        if position.side is Side.LONG:
+            if new_stop <= position.stop_price:
+                return False
+        elif new_stop >= position.stop_price:
+            return False
+        old_stop = position.stop_price
+        position.stop_price = new_stop
+        self.ledger.append(
+            timestamp=now,
+            version=account.version,
+            event_type="STOP_TIGHTENED",
+            payload={
+                "symbol": symbol,
+                "side": position.side.value,
+                "old_stop": old_stop,
+                "new_stop": new_stop,
+                "initial_stop_price": position.initial_stop_price,
+                "entry_price": position.entry_price,
+                "entry_regime": position.entry_regime,
+                "r_multiple": r_multiple,
+                "reason": reason,
+            },
+        )
+        self.ledger.save_account(account, now)
+        return True
 
     def execute_close(
         self,
@@ -123,6 +165,7 @@ class PaperTradingEngine:
                 "realized_pnl": fill.realized_pnl,
                 "r_multiple": r_multiple,
                 "entry_reason": position.entry_reason,
+                "entry_regime": position.entry_regime,
                 "reason": reason,
             },
         )
@@ -191,6 +234,7 @@ class PaperTradingEngine:
             max_spread_pct=max_spread_pct,
             pair_id=pair_id,
             entry_reason=decision.reason,
+            entry_regime=Regime.RANGE.value,
         )
         try:
             second_fill = self.broker.open_position(
@@ -203,6 +247,7 @@ class PaperTradingEngine:
                 max_spread_pct=max_spread_pct,
                 pair_id=pair_id,
                 entry_reason=decision.reason,
+                entry_regime=Regime.RANGE.value,
             )
         except Exception:
             self.broker.close_position(account=account, quote=first_quote, now=now)
@@ -229,6 +274,7 @@ class PaperTradingEngine:
                 "gross_notional": pair_notional,
                 "entry_fees": first_fill.fee + second_fill.fee,
                 "initial_risk_at_stop": total_initial_risk,
+                "entry_regime": Regime.RANGE.value,
                 "reason": decision.reason,
             },
         )
@@ -283,6 +329,7 @@ class PaperTradingEngine:
                 "realized_pnl": realized_pnl,
                 "r_multiple": r_multiple,
                 "entry_reason": positions[0].entry_reason,
+                "entry_regime": positions[0].entry_regime,
                 "reason": reason,
             },
         )

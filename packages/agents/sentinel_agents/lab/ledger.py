@@ -252,4 +252,7 @@ class SQLiteLedger:
             entry_reason=(
                 str(data["entry_reason"]) if data.get("entry_reason") is not None else None
             ),
+            entry_regime=(
+                str(data["entry_regime"]) if data.get("entry_regime") is not None else None
+            ),
         )
