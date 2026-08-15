@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Mapping, Sequence
+from typing import Sequence
 
 from sentinel_agents.lab import MarketFeatures, PaperAccount, Regime, Side
 
@@ -100,27 +100,6 @@ def should_exit_position(
     if age >= timedelta(hours=24):
         return ExitDecision(True, "ensemble_time_stop")
     return ExitDecision(False)
-
-
-def trailing_stop_candidate(
-    *, position_side: Side, entry_price: float, current_stop: float, executable_price: float, atr_pct: float | None
-) -> float | None:
-    initial_risk = abs(entry_price - current_stop)
-    if initial_risk <= 0:
-        return None
-    direction = 1.0 if position_side is Side.LONG else -1.0
-    profit = direction * (executable_price - entry_price)
-    r_multiple = profit / initial_risk
-    candidate = current_stop
-    if r_multiple >= 1.0:
-        candidate = max(candidate, entry_price) if position_side is Side.LONG else min(candidate, entry_price)
-    if r_multiple >= 1.5 and atr_pct is not None and atr_pct > 0:
-        distance = executable_price * atr_pct * 2.0
-        trail = executable_price - distance if position_side is Side.LONG else executable_price + distance
-        candidate = max(candidate, trail) if position_side is Side.LONG else min(candidate, trail)
-    if candidate == current_stop:
-        return None
-    return candidate
 
 
 def _signal_reversed(side: Side, signal: float) -> bool:
