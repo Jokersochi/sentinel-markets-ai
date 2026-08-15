@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Mapping
 
 from .broker import PaperBroker
 from .ledger import SQLiteLedger
@@ -127,8 +127,7 @@ class PaperTradingEngine:
         )
         if not first_quality.tradable or not second_quality.tradable:
             raise ValueError(
-                "pair is not atomically tradable: "
-                f"{first_quality.reason}/{second_quality.reason}"
+                f"pair is not atomically tradable: {first_quality.reason}/{second_quality.reason}"
             )
         required_cash = pair_notional * (1.0 + self.broker.commission_rate)
         if account.cash < required_cash:
