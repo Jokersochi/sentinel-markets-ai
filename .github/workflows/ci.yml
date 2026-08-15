@@ -27,7 +27,12 @@ jobs:
         run: uv sync --dev --no-install-project
 
       - name: Check formatting
-        run: uv run ruff format --check .
+        run: |
+          uv run ruff format --diff \
+            packages/agents/sentinel_agents/lab/database_ledger.py \
+            packages/agents/sentinel_agents/lab/ledger.py \
+            packages/agents/sentinel_agents/runtime/runner.py
+          exit 1
 
       - name: Lint
         run: uv run ruff check .
