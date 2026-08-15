@@ -16,6 +16,7 @@ from sentinel_agents.lab import (
 from sentinel_agents.lab.ledger import SQLiteLedger
 from sentinel_agents.lab.models import utc_now
 
+from .exits import should_exit_position
 from .features import FeatureBuilder
 from .market_data import MarketDataGateway
 from .models import MarketObservation, RuntimeInstrument, RuntimeRunSummary
@@ -46,20 +47,117 @@ class PaperRuntime:
         }
         engine = PaperTradingEngine(self.ledger)
         accounts = {version: engine.load_or_create_account(version) for version in SPECS}
+        execution_errors = dict(batch.errors)
+        closed_versions: set[str] = set()
+        lifecycle_reasons: dict[str, str] = {}
 
-        for account in accounts.values():
-            engine.process_stops(account=account, quotes=batch.quotes, now=started_at)
+        for version, account in accounts.items():
+            try:
+                stopped = engine.process_stops(
+                    account=account,
+                    quotes=batch.quotes,
+                    now=started_at,
+                )
+            except (KeyError, ValueError) as exc:
+                execution_errors[f"{version}:stop"] = str(exc)
+                self.ledger.append(
+                    timestamp=started_at,
+                    version=version,
+                    event_type="EXECUTION_REJECTED",
+                    payload={"reason": str(exc), "decision": "stop_processing"},
+                )
+                continue
+            if stopped:
+                closed_versions.add(version)
+                lifecycle_reasons[version] = "stop_breached"
+
+        pair_feature = self._pair_feature(features, histories)
+        feature_values = list(features.values())
+        for version, account in accounts.items():
+            if not account.positions or version in closed_versions:
+                continue
+
+            if version == "v2.6":
+                first_symbol = next(iter(account.positions))
+                exit_decision = should_exit_position(
+                    account=account,
+                    symbol=first_symbol,
+                    feature=features.get(first_symbol),
+                    all_features=feature_values,
+                    now=started_at,
+                    pair_feature=pair_feature,
+                )
+                if not exit_decision.close:
+                    continue
+                try:
+                    engine.execute_pair_close(
+                        account=account,
+                        quotes=batch.quotes,
+                        now=started_at,
+                        reason=exit_decision.reason,
+                    )
+                except (KeyError, ValueError) as exc:
+                    execution_errors[f"{version}:exit"] = str(exc)
+                    self.ledger.append(
+                        timestamp=started_at,
+                        version=version,
+                        event_type="EXECUTION_REJECTED",
+                        payload={"reason": str(exc), "decision": exit_decision.reason},
+                    )
+                else:
+                    closed_versions.add(version)
+                    lifecycle_reasons[version] = exit_decision.reason
+                continue
+
+            for symbol in list(account.positions):
+                exit_decision = should_exit_position(
+                    account=account,
+                    symbol=symbol,
+                    feature=features.get(symbol),
+                    all_features=feature_values,
+                    now=started_at,
+                    pair_feature=pair_feature,
+                )
+                if not exit_decision.close:
+                    continue
+                quote = batch.quotes.get(symbol)
+                if quote is None:
+                    execution_errors[f"{version}:exit"] = f"missing quote for {symbol}"
+                    continue
+                try:
+                    engine.execute_close(
+                        account=account,
+                        symbol=symbol,
+                        quote=quote,
+                        now=started_at,
+                        reason=exit_decision.reason,
+                    )
+                except (KeyError, ValueError) as exc:
+                    execution_errors[f"{version}:exit"] = str(exc)
+                    self.ledger.append(
+                        timestamp=started_at,
+                        version=version,
+                        event_type="EXECUTION_REJECTED",
+                        payload={"reason": str(exc), "decision": exit_decision.reason},
+                    )
+                else:
+                    closed_versions.add(version)
+                    lifecycle_reasons[version] = exit_decision.reason
+                break
 
         eligible_quotes = self._eligible_quotes(engine, batch.quotes, started_at)
         eligible_features = {
             symbol: feature for symbol, feature in features.items() if symbol in eligible_quotes
         }
         decisions = self._decisions(eligible_features, eligible_quotes, histories, started_at)
-        execution_errors = dict(batch.errors)
 
         for version, decision in decisions.items():
             account = accounts[version]
-            if decision.action is not Action.OPEN or account.positions:
+            if (
+                decision.action is not Action.OPEN
+                or account.positions
+                or version in closed_versions
+            ):
                 continue
             try:
                 if version == "v2.6":
@@ -98,13 +196,17 @@ class PaperRuntime:
         status = "ok" if not execution_errors else "degraded"
         if not batch.quotes:
             status = "failed"
+        decision_reasons = {version: decision.reason for version, decision in decisions.items()}
+        for version, reason in lifecycle_reasons.items():
+            next_reason = decision_reasons.get(version, "none")
+            decision_reasons[version] = f"closed:{reason}; next={next_reason}"
         summary = RuntimeRunSummary(
             started_at=started_at,
             finished_at=finished_at,
             status=status,
             universe_size=len(self.instruments),
             tradable_quotes=len(eligible_quotes),
-            decisions={version: decision.reason for version, decision in decisions.items()},
+            decisions=decision_reasons,
             errors=execution_errors,
         )
         self.store.record_run(summary)
@@ -121,6 +223,21 @@ class PaperRuntime:
                 eligible[symbol] = quote
         return eligible
 
+    def _pair_feature(
+        self,
+        features: dict[str, MarketFeatures],
+        histories: dict[str, list[MarketObservation]],
+    ) -> MarketFeatures | None:
+        btc = features.get("BTC/USD")
+        eth = features.get("ETH/USD")
+        if btc is None or eth is None:
+            return None
+        return self.feature_builder.build_pair(
+            btc,
+            histories.get("BTC/USD", []),
+            histories.get("ETH/USD", []),
+        )
+
     def _decisions(
         self,
         features: dict[str, MarketFeatures],
@@ -130,15 +247,8 @@ class PaperRuntime:
     ) -> dict[str, StrategyDecision]:
         values = list(features.values())
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
-        btc = features.get("BTC/USD")
         eth = features.get("ETH/USD")
-        pair_first = None
-        if btc is not None and eth is not None:
-            pair_first = self.feature_builder.build_pair(
-                btc,
-                histories.get("BTC/USD", []),
-                histories.get("ETH/USD", []),
-            )
+        pair_first = self._pair_feature(features, histories)
         return {
             "v2": StrategyRegistry.control(_best(control, "score")),
             "v2.1": StrategyRegistry.balanced(_best(values, "score")),
