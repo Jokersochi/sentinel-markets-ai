@@ -235,9 +235,7 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
         peak_equity=float(data["peak_equity"]),
         risk_day=str(data["risk_day"]) if data.get("risk_day") is not None else None,
         day_start_equity=(
-            float(data["day_start_equity"])
-            if data.get("day_start_equity") is not None
-            else None
+            float(data["day_start_equity"]) if data.get("day_start_equity") is not None else None
         ),
         risk_week=str(data["risk_week"]) if data.get("risk_week") is not None else None,
         week_start_equity=(
@@ -246,9 +244,7 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
             else None
         ),
         protection_state=(
-            str(data["protection_state"])
-            if data.get("protection_state") is not None
-            else None
+            str(data["protection_state"]) if data.get("protection_state") is not None else None
         ),
     )
     raw_positions = data.get("positions", {})
