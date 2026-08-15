@@ -132,11 +132,7 @@ class PaperRuntime:
         pair_feature = self._pair_feature(features, histories)
         feature_values = list(features.values())
         for version, account in accounts.items():
-            if (
-                not account.positions
-                or version in closed_versions
-                or version in blocked_versions
-            ):
+            if not account.positions or version in closed_versions or version in blocked_versions:
                 continue
 
             if version == "v2.6":
