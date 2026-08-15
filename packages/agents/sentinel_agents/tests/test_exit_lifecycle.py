@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sentinel_agents.lab import (
     Action,
@@ -149,7 +150,7 @@ def test_pair_closes_after_spread_mean_reversion() -> None:
     assert decision.reason == "pair_mean_reverted"
 
 
-def test_pair_stop_closes_both_legs_atomically(tmp_path) -> None:
+def test_pair_stop_closes_both_legs_atomically(tmp_path: Path) -> None:
     ledger = SQLiteLedger(tmp_path / "pair-stop.sqlite3")
     engine = PaperTradingEngine(ledger)
     account = PaperAccount(version="v2.6")
