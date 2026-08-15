@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import Column, Integer, MetaData, String, Table, Text, create_engine, select, text
 from sqlalchemy.engine import Engine
@@ -83,10 +83,13 @@ class DatabaseLedger(SQLiteLedger):
                     record_hash=digest,
                 )
             )
-            primary_key = result.inserted_primary_key
-            if len(primary_key) == 0 or primary_key[0] is None:
+            primary_key = cast(Sequence[object] | None, result.inserted_primary_key)
+            if not primary_key:
                 raise RuntimeError("ledger insert did not return a sequence")
-            sequence = int(primary_key[0])
+            sequence_value = primary_key[0]
+            if not isinstance(sequence_value, int):
+                raise RuntimeError("ledger insert returned a non-integer sequence")
+            sequence = sequence_value
         return LedgerRecord(
             sequence=sequence,
             timestamp=timestamp_text,
