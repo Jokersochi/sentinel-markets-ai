@@ -24,6 +24,7 @@ class PaperBroker:
         max_spread_pct: float = 0.0015,
         pair_id: str | None = None,
         entry_reason: str | None = None,
+        entry_regime: str | None = None,
     ) -> Fill:
         if notional <= 0:
             raise ValueError("notional must be positive")
@@ -67,6 +68,7 @@ class PaperBroker:
             initial_stop_price=stop_price,
             initial_risk_at_stop=initial_risk_at_stop,
             entry_reason=entry_reason,
+            entry_regime=entry_regime,
         )
         return Fill(
             version=account.version,
