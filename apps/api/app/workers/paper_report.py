@@ -21,6 +21,7 @@ _CLOSE_EVENT_TYPES = (
     "STOP_CLOSE",
     "PAIR_SIGNAL_CLOSE",
     "PAIR_STOP_CLOSE",
+    "RISK_PROTECTION_CLOSE",
 )
 
 
@@ -109,7 +110,7 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
                         "SELECT sequence, timestamp, version, event_type, payload_json "
                         "FROM paper_ledger_events "
                         "WHERE event_type IN ('SIGNAL_CLOSE','STOP_CLOSE',"
-                        "'PAIR_SIGNAL_CLOSE','PAIR_STOP_CLOSE') "
+                        "'PAIR_SIGNAL_CLOSE','PAIR_STOP_CLOSE','RISK_PROTECTION_CLOSE') "
                         "ORDER BY sequence ASC"
                     )
                 )
@@ -187,6 +188,7 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         payload = status.model_dump(mode="json")
         payload["positions"] = _position_payloads(state, latest_prices)
         payload["trade_analytics"] = trade_analytics["by_version"][version]
+        payload["risk_protection"] = _risk_protection_payload(version, state)
         strategies.append(payload)
     strategies.sort(key=lambda item: float(item["return_pct"]), reverse=True)
 
@@ -229,6 +231,22 @@ def write_paper_report(database_url: str, output: Path) -> dict[str, Any]:
     payload = build_paper_report(database_url)
     output.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return payload
+
+
+def _risk_protection_payload(version: str, state: dict[str, Any]) -> dict[str, Any]:
+    limits = SPECS[version].limits
+    return {
+        "state": state.get("protection_state"),
+        "risk_day": state.get("risk_day"),
+        "day_start_equity": state.get("day_start_equity"),
+        "daily_stop_pct": limits.daily_stop * 100.0,
+        "risk_week": state.get("risk_week"),
+        "week_start_equity": state.get("week_start_equity"),
+        "weekly_stop_pct": limits.weekly_stop * 100.0,
+        "peak_equity": state.get("peak_equity"),
+        "max_drawdown_pct": limits.max_drawdown * 100.0,
+        "max_drawdown_requires_manual_reset": True,
+    }
 
 
 def _trade_analytics(closed_trades: list[dict[str, Any]]) -> dict[str, Any]:
