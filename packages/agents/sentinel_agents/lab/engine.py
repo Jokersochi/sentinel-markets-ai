@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from .broker import PaperBroker
+from .ledger import SQLiteLedger
+from .models import MarketQuote, PaperAccount, Side, StrategyDecision
+from .quality import DataQualityPolicy
+from .risk import RiskEngine
+from .strategies import SPECS
+
+
+@dataclass(slots=True)
+class PaperTradingEngine:
+    ledger: SQLiteLedger
+    broker: PaperBroker = PaperBroker()
+    risk_engine: RiskEngine = RiskEngine()
+    quality_policy: DataQualityPolicy = DataQualityPolicy()
+
+    def load_or_create_account(self, version: str) -> PaperAccount:
+        if version not in SPECS:
+            raise KeyError(f"unknown strategy version: {version}")
+        account = self.ledger.load_account(version)
+        if account is not None:
+            return account
+        return PaperAccount(version=version)
+
+    def execute_open(
+        self,
+        *,
+        account: PaperAccount,
+        decision: StrategyDecision,
+        quote: MarketQuote,
+        now: datetime,
+        max_spread_pct: float = 0.0015,
+    ) -> None:
+        if decision.symbol is None or decision.side is None:
+            raise ValueError("open decision requires symbol and side")
+        if decision.stop_distance_pct is None or decision.risk_fraction is None:
+            raise ValueError("open decision requires risk and stop distance")
+        limits = SPECS[account.version].limits
+        sizing = self.risk_engine.size_position(
+            account=account,
+            limits=limits,
+            stop_distance_pct=decision.stop_distance_pct,
+            requested_risk_fraction=decision.risk_fraction,
+            requested_notional_fraction=decision.notional_fraction,
+        )
+        if sizing.notional <= 0:
+            self.ledger.append(
+                timestamp=now,
+                version=account.version,
+                event_type="NO_TRADE",
+                payload={"reason": "risk_sizing_zero", "symbol": decision.symbol},
+            )
+            return
+        fill = self.broker.open_position(
+            account=account,
+            quote=quote,
+            side=decision.side,
+            notional=sizing.notional,
+            stop_distance_pct=decision.stop_distance_pct,
+            now=now,
+            max_spread_pct=max_spread_pct,
+        )
+        self.ledger.append(
+            timestamp=now,
+            version=account.version,
+            event_type="OPEN",
+            payload={
+                "symbol": fill.symbol,
+                "side": fill.side.value,
+                "quantity": fill.quantity,
+                "price": fill.price,
+                "notional": fill.notional,
+                "fee": fill.fee,
+                "reason": decision.reason,
+            },
+        )
+        self.ledger.save_account(account, now)
+
+    def execute_pair_open(
+        self,
+        *,
+        account: PaperAccount,
+        decision: StrategyDecision,
+        first_quote: MarketQuote,
+        second_quote: MarketQuote,
+        now: datetime,
+        max_spread_pct: float = 0.0015,
+    ) -> None:
+        if account.version != "v2.6":
+            raise ValueError("pair execution is reserved for v2.6")
+        if (
+            decision.symbol is None
+            or decision.side is None
+            or decision.pair_symbol is None
+            or decision.pair_side is None
+        ):
+            raise ValueError("pair decision requires both legs")
+        if first_quote.symbol != decision.symbol or second_quote.symbol != decision.pair_symbol:
+            raise ValueError("pair quotes do not match decision")
+        if decision.risk_fraction is None:
+            raise ValueError("pair decision requires risk fraction")
+
+        pair_notional = account.equity() * min(decision.notional_fraction or 0.20, 0.40)
+        leg_notional = pair_notional / 2.0
+        first_price = first_quote.ask if decision.side is Side.LONG else first_quote.bid
+        second_price = second_quote.ask if decision.pair_side is Side.LONG else second_quote.bid
+        first_quantity = leg_notional / first_price
+        second_quantity = leg_notional / second_price
+        first_quality = self.quality_policy.check_new_entry(
+            first_quote,
+            now,
+            max_spread_pct=max_spread_pct,
+            required_quantity=first_quantity,
+            side_is_buy=decision.side is Side.LONG,
+        )
+        second_quality = self.quality_policy.check_new_entry(
+            second_quote,
+            now,
+            max_spread_pct=max_spread_pct,
+            required_quantity=second_quantity,
+            side_is_buy=decision.pair_side is Side.LONG,
+        )
+        if not first_quality.tradable or not second_quality.tradable:
+            raise ValueError(
+                f"pair is not atomically tradable: {first_quality.reason}/{second_quality.reason}"
+            )
+        required_cash = pair_notional * (1.0 + self.broker.commission_rate)
+        if account.cash < required_cash:
+            raise ValueError("insufficient paper cash for pair")
+
+        pair_id = f"{account.version}:{now.isoformat()}:{decision.symbol}:{decision.pair_symbol}"
+        first_fill = self.broker.open_position(
+            account=account,
+            quote=first_quote,
+            side=decision.side,
+            notional=leg_notional,
+            stop_distance_pct=decision.stop_distance_pct or 0.01,
+            now=now,
+            max_spread_pct=max_spread_pct,
+            pair_id=pair_id,
+        )
+        try:
+            second_fill = self.broker.open_position(
+                account=account,
+                quote=second_quote,
+                side=decision.pair_side,
+                notional=leg_notional,
+                stop_distance_pct=decision.stop_distance_pct or 0.01,
+                now=now,
+                max_spread_pct=max_spread_pct,
+                pair_id=pair_id,
+            )
+        except Exception:
+            self.broker.close_position(account=account, quote=first_quote, now=now)
+            raise
+        self.ledger.append(
+            timestamp=now,
+            version=account.version,
+            event_type="PAIR_OPEN",
+            payload={
+                "pair_id": pair_id,
+                "first_symbol": first_fill.symbol,
+                "first_side": first_fill.side.value,
+                "first_price": first_fill.price,
+                "second_symbol": second_fill.symbol,
+                "second_side": second_fill.side.value,
+                "second_price": second_fill.price,
+                "gross_notional": pair_notional,
+                "reason": decision.reason,
+            },
+        )
+        self.ledger.save_account(account, now)
+
+    def process_stops(
+        self, *, account: PaperAccount, quotes: Mapping[str, MarketQuote], now: datetime
+    ) -> list[str]:
+        closed: list[str] = []
+        for symbol, position in list(account.positions.items()):
+            quote = quotes.get(symbol)
+            if quote is None:
+                continue
+            quality = self.quality_policy.check_existing_position(quote, now)
+            if not quality.tradable:
+                self.ledger.append(
+                    timestamp=now,
+                    version=account.version,
+                    event_type="DATA_DEGRADED",
+                    payload={"symbol": symbol, "reason": quality.reason},
+                )
+                continue
+            if self.broker.stop_breached(position, quote):
+                fill = self.broker.close_position(account=account, quote=quote, now=now)
+                self.ledger.append(
+                    timestamp=now,
+                    version=account.version,
+                    event_type="STOP_CLOSE",
+                    payload={
+                        "symbol": fill.symbol,
+                        "price": fill.price,
+                        "realized_pnl": fill.realized_pnl,
+                        "fee": fill.fee,
+                    },
+                )
+                closed.append(symbol)
+        if closed:
+            self.ledger.save_account(account, now)
+        return closed
+
+    def checkpoint(self, accounts: Mapping[str, PaperAccount], now: datetime) -> None:
+        for account in accounts.values():
+            self.ledger.save_account(account, now)
+        self.ledger.append(
+            timestamp=now,
+            version="SYSTEM",
+            event_type="CHECKPOINT",
+            payload={"versions": sorted(accounts)},
+        )
