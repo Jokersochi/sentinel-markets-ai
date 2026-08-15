@@ -239,7 +239,7 @@ class StrategyRegistry:
     def random_control(
         *, now: datetime, eligible_quotes: Mapping[str, MarketQuote], allow_shorts: bool = True
     ) -> StrategyDecision:
-        if now.minute != 0 or now.hour not in {0, 6, 12, 18}:
+        if now.hour not in {0, 6, 12, 18}:
             return StrategyDecision("v2.7", Action.HOLD, reason="outside_fixed_window")
         symbols = sorted(eligible_quotes)
         if not symbols:
