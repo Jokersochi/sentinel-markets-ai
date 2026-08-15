@@ -235,17 +235,27 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
     for symbol, raw_position in raw_positions.items():
         if not isinstance(raw_position, dict):
             raise RuntimeError("invalid position payload")
+        stop_price = float(raw_position["stop_price"])
+        initial_stop = raw_position.get("initial_stop_price")
+        initial_risk = raw_position.get("initial_risk_at_stop")
         account.positions[str(symbol)] = Position(
             symbol=str(raw_position["symbol"]),
             side=Side(str(raw_position["side"])),
             quantity=float(raw_position["quantity"]),
             entry_price=float(raw_position["entry_price"]),
-            stop_price=float(raw_position["stop_price"]),
+            stop_price=stop_price,
             notional=float(raw_position["notional"]),
             opened_at=datetime.fromisoformat(str(raw_position["opened_at"])),
             entry_fee=float(raw_position["entry_fee"]),
             pair_id=(
                 str(raw_position["pair_id"]) if raw_position.get("pair_id") is not None else None
+            ),
+            initial_stop_price=(float(initial_stop) if initial_stop is not None else stop_price),
+            initial_risk_at_stop=(float(initial_risk) if initial_risk is not None else None),
+            entry_reason=(
+                str(raw_position["entry_reason"])
+                if raw_position.get("entry_reason") is not None
+                else None
             ),
         )
     return account

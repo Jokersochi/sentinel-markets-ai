@@ -129,6 +129,9 @@ class Position:
     opened_at: datetime
     entry_fee: float
     pair_id: str | None = None
+    initial_stop_price: float | None = None
+    initial_risk_at_stop: float | None = None
+    entry_reason: str | None = None
 
 
 @dataclass(slots=True)

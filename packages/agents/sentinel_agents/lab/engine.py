@@ -64,7 +64,9 @@ class PaperTradingEngine:
             stop_distance_pct=decision.stop_distance_pct,
             now=now,
             max_spread_pct=max_spread_pct,
+            entry_reason=decision.reason,
         )
+        position = account.positions[fill.symbol]
         self.ledger.append(
             timestamp=now,
             version=account.version,
@@ -75,7 +77,9 @@ class PaperTradingEngine:
                 "quantity": fill.quantity,
                 "price": fill.price,
                 "notional": fill.notional,
-                "fee": fill.fee,
+                "entry_fee": fill.fee,
+                "initial_stop_price": position.initial_stop_price,
+                "initial_risk_at_stop": position.initial_risk_at_stop,
                 "reason": decision.reason,
             },
         )
@@ -91,9 +95,16 @@ class PaperTradingEngine:
         reason: str,
         event_type: str = "SIGNAL_CLOSE",
     ) -> None:
-        if symbol not in account.positions:
+        position = account.positions.get(symbol)
+        if position is None:
             raise ValueError("position does not exist")
         fill = self.broker.close_position(account=account, quote=quote, now=now)
+        initial_risk = position.initial_risk_at_stop
+        r_multiple = (
+            fill.realized_pnl / initial_risk
+            if initial_risk is not None and initial_risk > 0
+            else None
+        )
         self.ledger.append(
             timestamp=now,
             version=account.version,
@@ -101,9 +112,17 @@ class PaperTradingEngine:
             payload={
                 "symbol": fill.symbol,
                 "side": fill.side.value,
-                "price": fill.price,
+                "entry_price": position.entry_price,
+                "exit_price": fill.price,
+                "quantity": position.quantity,
+                "entry_fee": position.entry_fee,
+                "exit_fee": fill.fee,
+                "total_fees": position.entry_fee + fill.fee,
+                "initial_stop_price": position.initial_stop_price,
+                "initial_risk_at_stop": initial_risk,
                 "realized_pnl": fill.realized_pnl,
-                "fee": fill.fee,
+                "r_multiple": r_multiple,
+                "entry_reason": position.entry_reason,
                 "reason": reason,
             },
         )
@@ -171,6 +190,7 @@ class PaperTradingEngine:
             now=now,
             max_spread_pct=max_spread_pct,
             pair_id=pair_id,
+            entry_reason=decision.reason,
         )
         try:
             second_fill = self.broker.open_position(
@@ -182,10 +202,16 @@ class PaperTradingEngine:
                 now=now,
                 max_spread_pct=max_spread_pct,
                 pair_id=pair_id,
+                entry_reason=decision.reason,
             )
         except Exception:
             self.broker.close_position(account=account, quote=first_quote, now=now)
             raise
+        first_position = account.positions[first_fill.symbol]
+        second_position = account.positions[second_fill.symbol]
+        total_initial_risk = sum(
+            item.initial_risk_at_stop or 0.0 for item in (first_position, second_position)
+        )
         self.ledger.append(
             timestamp=now,
             version=account.version,
@@ -195,10 +221,14 @@ class PaperTradingEngine:
                 "first_symbol": first_fill.symbol,
                 "first_side": first_fill.side.value,
                 "first_price": first_fill.price,
+                "first_initial_stop_price": first_position.initial_stop_price,
                 "second_symbol": second_fill.symbol,
                 "second_side": second_fill.side.value,
                 "second_price": second_fill.price,
+                "second_initial_stop_price": second_position.initial_stop_price,
                 "gross_notional": pair_notional,
+                "entry_fees": first_fill.fee + second_fill.fee,
+                "initial_risk_at_stop": total_initial_risk,
                 "reason": decision.reason,
             },
         )
@@ -225,6 +255,8 @@ class PaperTradingEngine:
             if not quality.tradable:
                 raise ValueError(f"pair leg {position.symbol} is not executable: {quality.reason}")
 
+        entry_fees = sum(position.entry_fee for position in positions)
+        initial_risk = sum(position.initial_risk_at_stop or 0.0 for position in positions)
         fills = [
             self.broker.close_position(
                 account=account,
@@ -233,6 +265,9 @@ class PaperTradingEngine:
             )
             for position in positions
         ]
+        realized_pnl = sum(fill.realized_pnl for fill in fills)
+        exit_fees = sum(fill.fee for fill in fills)
+        r_multiple = realized_pnl / initial_risk if initial_risk > 0 else None
         pair_id = positions[0].pair_id
         self.ledger.append(
             timestamp=now,
@@ -241,8 +276,13 @@ class PaperTradingEngine:
             payload={
                 "pair_id": pair_id,
                 "symbols": [fill.symbol for fill in fills],
-                "realized_pnl": sum(fill.realized_pnl for fill in fills),
-                "fees": sum(fill.fee for fill in fills),
+                "entry_fees": entry_fees,
+                "exit_fees": exit_fees,
+                "total_fees": entry_fees + exit_fees,
+                "initial_risk_at_stop": initial_risk or None,
+                "realized_pnl": realized_pnl,
+                "r_multiple": r_multiple,
+                "entry_reason": positions[0].entry_reason,
                 "reason": reason,
             },
         )

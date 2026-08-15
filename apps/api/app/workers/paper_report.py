@@ -9,12 +9,19 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from sentinel_agents.lab import AssetClass, MarketFeatures
+from sentinel_agents.lab import SPECS, AssetClass, MarketFeatures
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import FeatureBuilder, MarketObservation
 from sqlalchemy import create_engine, text
 
 from app.services.paper_stats import _build_strategy_status
+
+_CLOSE_EVENT_TYPES = (
+    "SIGNAL_CLOSE",
+    "STOP_CLOSE",
+    "PAIR_SIGNAL_CLOSE",
+    "PAIR_STOP_CLOSE",
+)
 
 
 def build_paper_report(database_url: str) -> dict[str, Any]:
@@ -96,6 +103,19 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
                 .mappings()
                 .all()
             )
+            close_event_rows = (
+                connection.execute(
+                    text(
+                        "SELECT sequence, timestamp, version, event_type, payload_json "
+                        "FROM paper_ledger_events "
+                        "WHERE event_type IN ('SIGNAL_CLOSE','STOP_CLOSE',"
+                        "'PAIR_SIGNAL_CLOSE','PAIR_STOP_CLOSE') "
+                        "ORDER BY sequence ASC"
+                    )
+                )
+                .mappings()
+                .all()
+            )
     finally:
         engine.dispose()
 
@@ -142,17 +162,31 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
             "absolute_z_threshold": 2.0,
         }
 
+    closed_trades = [
+        {
+            "sequence": int(row["sequence"]),
+            "timestamp": str(row["timestamp"]),
+            "version": str(row["version"]),
+            "event_type": str(row["event_type"]),
+            "payload": json.loads(str(row["payload_json"])),
+        }
+        for row in close_event_rows
+    ]
+    trade_analytics = _trade_analytics(closed_trades)
+
     strategies: list[dict[str, Any]] = []
     for account in accounts:
+        version = str(account["version"])
         state = json.loads(str(account["state_json"]))
         status = _build_strategy_status(
-            version=str(account["version"]),
+            version=version,
             updated_at=_as_datetime(account["updated_at"]),
             state=state,
             latest_prices=latest_prices,
         )
         payload = status.model_dump(mode="json")
         payload["positions"] = _position_payloads(state, latest_prices)
+        payload["trade_analytics"] = trade_analytics["by_version"][version]
         strategies.append(payload)
     strategies.sort(key=lambda item: float(item["return_pct"]), reverse=True)
 
@@ -174,6 +208,7 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         "history_samples": {str(row["symbol"]): int(row["samples"]) for row in sample_rows},
         "ledger_events": {str(row["event_type"]): int(row["events"]) for row in event_rows},
         "recent_ledger_events": recent_events,
+        "trade_analytics": trade_analytics,
         "feature_diagnostics": feature_diagnostics,
         "pair_diagnostics": pair_diagnostics,
         "latest_run": {
@@ -194,6 +229,55 @@ def write_paper_report(database_url: str, output: Path) -> dict[str, Any]:
     payload = build_paper_report(database_url)
     output.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return payload
+
+
+def _trade_analytics(closed_trades: list[dict[str, Any]]) -> dict[str, Any]:
+    by_version: dict[str, dict[str, Any]] = {}
+    for version in SPECS:
+        version_trades = [trade for trade in closed_trades if trade["version"] == version]
+        by_version[version] = _aggregate_trades(version_trades)
+    return {
+        "all": _aggregate_trades(closed_trades),
+        "by_version": by_version,
+        "closed_trades": closed_trades[-50:],
+        "r_note": (
+            "R is only reported when immutable initial risk was captured at entry; "
+            "legacy closed trades remain null rather than backfilled."
+        ),
+    }
+
+
+def _aggregate_trades(trades: list[dict[str, Any]]) -> dict[str, Any]:
+    pnl_values = [float(trade["payload"].get("realized_pnl", 0.0)) for trade in trades]
+    wins = [value for value in pnl_values if value > 0]
+    losses = [value for value in pnl_values if value < 0]
+    breakeven = len(pnl_values) - len(wins) - len(losses)
+    r_values = [
+        float(value)
+        for trade in trades
+        if (value := trade["payload"].get("r_multiple")) is not None
+    ]
+    gross_profit = sum(wins)
+    gross_loss = abs(sum(losses))
+    return {
+        "closed_trades": len(trades),
+        "wins": len(wins),
+        "losses": len(losses),
+        "breakeven": breakeven,
+        "win_rate_pct": (len(wins) / len(trades) * 100.0 if trades else None),
+        "total_realized_pnl": sum(pnl_values),
+        "gross_profit": gross_profit,
+        "gross_loss": gross_loss,
+        "profit_factor": (gross_profit / gross_loss if gross_loss > 0 else None),
+        "avg_trade_pnl": (sum(pnl_values) / len(pnl_values) if pnl_values else None),
+        "avg_win": (sum(wins) / len(wins) if wins else None),
+        "avg_loss": (sum(losses) / len(losses) if losses else None),
+        "r_samples": len(r_values),
+        "avg_r": (sum(r_values) / len(r_values) if r_values else None),
+        "total_r": (sum(r_values) if r_values else None),
+        "best_r": (max(r_values) if r_values else None),
+        "worst_r": (min(r_values) if r_values else None),
+    }
 
 
 def _feature_payload(feature: MarketFeatures, *, samples: int) -> dict[str, Any]:
@@ -243,6 +327,9 @@ def _position_payloads(
                 "side": side,
                 "entry_price": entry_price,
                 "stop_price": float(raw.get("stop_price", 0.0)),
+                "initial_stop_price": raw.get("initial_stop_price"),
+                "initial_risk_at_stop": raw.get("initial_risk_at_stop"),
+                "entry_reason": raw.get("entry_reason"),
                 "quantity": quantity,
                 "notional": float(raw.get("notional", 0.0)),
                 "opened_at": str(raw.get("opened_at", "")),

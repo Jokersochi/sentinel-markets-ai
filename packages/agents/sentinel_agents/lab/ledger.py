@@ -214,14 +214,22 @@ class SQLiteLedger:
 
     @staticmethod
     def _position_from_json(data: Mapping[str, Any]) -> Position:
+        stop_price = float(data["stop_price"])
+        initial_stop = data.get("initial_stop_price")
+        initial_risk = data.get("initial_risk_at_stop")
         return Position(
             symbol=str(data["symbol"]),
             side=Side(str(data["side"])),
             quantity=float(data["quantity"]),
             entry_price=float(data["entry_price"]),
-            stop_price=float(data["stop_price"]),
+            stop_price=stop_price,
             notional=float(data["notional"]),
             opened_at=datetime.fromisoformat(str(data["opened_at"])),
             entry_fee=float(data["entry_fee"]),
             pair_id=str(data["pair_id"]) if data.get("pair_id") is not None else None,
+            initial_stop_price=(float(initial_stop) if initial_stop is not None else stop_price),
+            initial_risk_at_stop=(float(initial_risk) if initial_risk is not None else None),
+            entry_reason=(
+                str(data["entry_reason"]) if data.get("entry_reason") is not None else None
+            ),
         )
