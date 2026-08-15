@@ -196,9 +196,7 @@ class SQLiteLedger:
                 else None
             ),
             protection_state=(
-                str(data["protection_state"])
-                if data.get("protection_state") is not None
-                else None
+                str(data["protection_state"]) if data.get("protection_state") is not None else None
             ),
         )
         positions = data.get("positions", {})
