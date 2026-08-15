@@ -67,6 +67,8 @@ class DataQualityPolicy:
         )
         if quote.age_seconds(now) > max_age:
             return QualityResult(DataState.DEGRADED, "stale_position_quote")
+        if quote.asset_class is AssetClass.ETF and not quote.market_open:
+            return QualityResult(DataState.DEGRADED, "position_market_closed")
         if quote.bid <= 0 or quote.ask <= 0 or quote.ask < quote.bid:
             return QualityResult(DataState.DEGRADED, "invalid_position_quote")
         return QualityResult(DataState.OK, "ok")
