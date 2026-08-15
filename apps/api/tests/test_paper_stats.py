@@ -36,6 +36,5 @@ def test_paper_status_marks_open_position_to_latest_executable_price() -> None:
 
 def test_paper_status_route_is_registered() -> None:
     assert any(
-        isinstance(route, APIRoute) and route.path == "/paper/status"
-        for route in api_router.routes
+        isinstance(route, APIRoute) and route.path == "/paper/status" for route in api_router.routes
     )
