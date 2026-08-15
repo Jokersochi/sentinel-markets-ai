@@ -32,6 +32,9 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+      - name: Check client security boundary
+        run: uv run python scripts/check_client_boundary.py
+
       - name: Typecheck
         run: uv run mypy apps/api apps/bot packages
 
