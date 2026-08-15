@@ -28,44 +28,64 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
     engine = create_engine(database_url, pool_pre_ping=True)
     try:
         with engine.connect() as connection:
-            run = connection.execute(
-                text(
-                    "SELECT started_at, finished_at, status, universe_size, tradable_quotes, "
-                    "decisions_json, errors_json FROM paper_runtime_runs "
-                    "ORDER BY id DESC LIMIT 1"
+            run = (
+                connection.execute(
+                    text(
+                        "SELECT started_at, finished_at, status, universe_size, tradable_quotes, "
+                        "decisions_json, errors_json FROM paper_runtime_runs "
+                        "ORDER BY id DESC LIMIT 1"
+                    )
                 )
-            ).mappings().first()
+                .mappings()
+                .first()
+            )
             if run is None:
                 raise RuntimeError("paper runtime did not persist a run")
 
             run_count = int(
                 connection.execute(text("SELECT COUNT(*) FROM paper_runtime_runs")).scalar_one()
             )
-            accounts = connection.execute(
-                text(
-                    "SELECT version, updated_at, state_json "
-                    "FROM paper_account_state ORDER BY version"
+            accounts = (
+                connection.execute(
+                    text(
+                        "SELECT version, updated_at, state_json "
+                        "FROM paper_account_state ORDER BY version"
+                    )
                 )
-            ).mappings().all()
-            snapshots = connection.execute(
-                text(
-                    "SELECT captured_at, symbol, asset_class, bid, ask, source, "
-                    "change_percent_24h, market_open, synthetic_spread_bps "
-                    "FROM paper_market_snapshots ORDER BY captured_at ASC, id ASC"
+                .mappings()
+                .all()
+            )
+            snapshots = (
+                connection.execute(
+                    text(
+                        "SELECT captured_at, symbol, asset_class, bid, ask, source, "
+                        "change_percent_24h, market_open, synthetic_spread_bps "
+                        "FROM paper_market_snapshots ORDER BY captured_at ASC, id ASC"
+                    )
                 )
-            ).mappings().all()
-            sample_rows = connection.execute(
-                text(
-                    "SELECT symbol, COUNT(*) AS samples "
-                    "FROM paper_market_snapshots GROUP BY symbol"
+                .mappings()
+                .all()
+            )
+            sample_rows = (
+                connection.execute(
+                    text(
+                        "SELECT symbol, COUNT(*) AS samples "
+                        "FROM paper_market_snapshots GROUP BY symbol"
+                    )
                 )
-            ).mappings().all()
-            event_rows = connection.execute(
-                text(
-                    "SELECT event_type, COUNT(*) AS events "
-                    "FROM paper_ledger_events GROUP BY event_type ORDER BY event_type"
+                .mappings()
+                .all()
+            )
+            event_rows = (
+                connection.execute(
+                    text(
+                        "SELECT event_type, COUNT(*) AS events "
+                        "FROM paper_ledger_events GROUP BY event_type ORDER BY event_type"
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
     finally:
         engine.dispose()
 
@@ -128,12 +148,8 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         "mode": "paper",
         "real_orders_enabled": False,
         "run_count": run_count,
-        "history_samples": {
-            str(row["symbol"]): int(row["samples"]) for row in sample_rows
-        },
-        "ledger_events": {
-            str(row["event_type"]): int(row["events"]) for row in event_rows
-        },
+        "history_samples": {str(row["symbol"]): int(row["samples"]) for row in sample_rows},
+        "ledger_events": {str(row["event_type"]): int(row["events"]) for row in event_rows},
         "feature_diagnostics": feature_diagnostics,
         "pair_diagnostics": pair_diagnostics,
         "latest_run": {
