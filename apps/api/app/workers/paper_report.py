@@ -86,6 +86,16 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
                 .mappings()
                 .all()
             )
+            recent_event_rows = (
+                connection.execute(
+                    text(
+                        "SELECT sequence, timestamp, version, event_type, payload_json "
+                        "FROM paper_ledger_events ORDER BY sequence DESC LIMIT 20"
+                    )
+                )
+                .mappings()
+                .all()
+            )
     finally:
         engine.dispose()
 
@@ -141,8 +151,21 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
             state=state,
             latest_prices=latest_prices,
         )
-        strategies.append(status.model_dump(mode="json"))
+        payload = status.model_dump(mode="json")
+        payload["positions"] = _position_payloads(state, latest_prices)
+        strategies.append(payload)
     strategies.sort(key=lambda item: float(item["return_pct"]), reverse=True)
+
+    recent_events = [
+        {
+            "sequence": int(row["sequence"]),
+            "timestamp": str(row["timestamp"]),
+            "version": str(row["version"]),
+            "event_type": str(row["event_type"]),
+            "payload": json.loads(str(row["payload_json"])),
+        }
+        for row in recent_event_rows
+    ]
 
     return {
         "mode": "paper",
@@ -150,6 +173,7 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         "run_count": run_count,
         "history_samples": {str(row["symbol"]): int(row["samples"]) for row in sample_rows},
         "ledger_events": {str(row["event_type"]): int(row["events"]) for row in event_rows},
+        "recent_ledger_events": recent_events,
         "feature_diagnostics": feature_diagnostics,
         "pair_diagnostics": pair_diagnostics,
         "latest_run": {
@@ -189,6 +213,45 @@ def _feature_payload(feature: MarketFeatures, *, samples: int) -> dict[str, Any]
         "absolute_trend_negative": feature.absolute_trend_negative,
         "reliable": bool(feature.feature_flags.get("reliable", False)),
     }
+
+
+def _position_payloads(
+    state: dict[str, Any], latest_prices: dict[str, tuple[float, float]]
+) -> list[dict[str, Any]]:
+    raw_positions = state.get("positions", {})
+    if not isinstance(raw_positions, dict):
+        return []
+    positions: list[dict[str, Any]] = []
+    for symbol, raw in sorted(raw_positions.items()):
+        if not isinstance(raw, dict):
+            continue
+        side = str(raw.get("side", ""))
+        entry_price = float(raw.get("entry_price", 0.0))
+        quantity = float(raw.get("quantity", 0.0))
+        entry_fee = float(raw.get("entry_fee", 0.0))
+        current_exit_price: float | None = None
+        unrealized_pnl: float | None = None
+        quote = latest_prices.get(str(symbol))
+        if quote is not None:
+            bid, ask = quote
+            current_exit_price = bid if side == "long" else ask
+            direction = 1.0 if side == "long" else -1.0
+            unrealized_pnl = direction * quantity * (current_exit_price - entry_price) - entry_fee
+        positions.append(
+            {
+                "symbol": str(symbol),
+                "side": side,
+                "entry_price": entry_price,
+                "stop_price": float(raw.get("stop_price", 0.0)),
+                "quantity": quantity,
+                "notional": float(raw.get("notional", 0.0)),
+                "opened_at": str(raw.get("opened_at", "")),
+                "pair_id": raw.get("pair_id"),
+                "current_exit_price": current_exit_price,
+                "unrealized_pnl_before_exit_fee": unrealized_pnl,
+            }
+        )
+    return positions
 
 
 def _as_datetime(value: object) -> datetime:

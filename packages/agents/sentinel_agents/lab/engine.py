@@ -6,7 +6,7 @@ from datetime import datetime
 
 from .broker import PaperBroker
 from .ledger import SQLiteLedger
-from .models import MarketQuote, PaperAccount, Side, StrategyDecision
+from .models import MarketQuote, PaperAccount, Position, Side, StrategyDecision
 from .quality import DataQualityPolicy
 from .risk import RiskEngine
 from .strategies import SPECS
@@ -77,6 +77,34 @@ class PaperTradingEngine:
                 "notional": fill.notional,
                 "fee": fill.fee,
                 "reason": decision.reason,
+            },
+        )
+        self.ledger.save_account(account, now)
+
+    def execute_close(
+        self,
+        *,
+        account: PaperAccount,
+        symbol: str,
+        quote: MarketQuote,
+        now: datetime,
+        reason: str,
+        event_type: str = "SIGNAL_CLOSE",
+    ) -> None:
+        if symbol not in account.positions:
+            raise ValueError("position does not exist")
+        fill = self.broker.close_position(account=account, quote=quote, now=now)
+        self.ledger.append(
+            timestamp=now,
+            version=account.version,
+            event_type=event_type,
+            payload={
+                "symbol": fill.symbol,
+                "side": fill.side.value,
+                "price": fill.price,
+                "realized_pnl": fill.realized_pnl,
+                "fee": fill.fee,
+                "reason": reason,
             },
         )
         self.ledger.save_account(account, now)
@@ -176,11 +204,108 @@ class PaperTradingEngine:
         )
         self.ledger.save_account(account, now)
 
+    def execute_pair_close(
+        self,
+        *,
+        account: PaperAccount,
+        quotes: Mapping[str, MarketQuote],
+        now: datetime,
+        reason: str,
+        event_type: str = "PAIR_SIGNAL_CLOSE",
+    ) -> list[str]:
+        positions = self._active_pair_positions(account)
+        if len(positions) != 2:
+            raise ValueError("pair account must contain exactly two linked positions")
+
+        for position in positions:
+            quote = quotes.get(position.symbol)
+            if quote is None:
+                raise ValueError(f"missing executable quote for pair leg {position.symbol}")
+            quality = self.quality_policy.check_existing_position(quote, now)
+            if not quality.tradable:
+                raise ValueError(f"pair leg {position.symbol} is not executable: {quality.reason}")
+
+        fills = [
+            self.broker.close_position(
+                account=account,
+                quote=quotes[position.symbol],
+                now=now,
+            )
+            for position in positions
+        ]
+        pair_id = positions[0].pair_id
+        self.ledger.append(
+            timestamp=now,
+            version=account.version,
+            event_type=event_type,
+            payload={
+                "pair_id": pair_id,
+                "symbols": [fill.symbol for fill in fills],
+                "realized_pnl": sum(fill.realized_pnl for fill in fills),
+                "fees": sum(fill.fee for fill in fills),
+                "reason": reason,
+            },
+        )
+        self.ledger.save_account(account, now)
+        return [fill.symbol for fill in fills]
+
     def process_stops(
         self, *, account: PaperAccount, quotes: Mapping[str, MarketQuote], now: datetime
     ) -> list[str]:
         closed: list[str] = []
+        handled_pairs: set[str] = set()
         for symbol, position in list(account.positions.items()):
+            if position.pair_id is not None:
+                if position.pair_id in handled_pairs:
+                    continue
+                handled_pairs.add(position.pair_id)
+                pair_positions = [
+                    item for item in account.positions.values() if item.pair_id == position.pair_id
+                ]
+                if len(pair_positions) != 2:
+                    self.ledger.append(
+                        timestamp=now,
+                        version=account.version,
+                        event_type="DATA_DEGRADED",
+                        payload={"pair_id": position.pair_id, "reason": "incomplete_pair_state"},
+                    )
+                    continue
+                pair_ready = True
+                for pair_position in pair_positions:
+                    quote = quotes.get(pair_position.symbol)
+                    if quote is None:
+                        pair_ready = False
+                        break
+                    quality = self.quality_policy.check_existing_position(quote, now)
+                    if not quality.tradable:
+                        pair_ready = False
+                        self.ledger.append(
+                            timestamp=now,
+                            version=account.version,
+                            event_type="DATA_DEGRADED",
+                            payload={
+                                "symbol": pair_position.symbol,
+                                "reason": quality.reason,
+                            },
+                        )
+                        break
+                if not pair_ready:
+                    continue
+                if any(
+                    self.broker.stop_breached(pair_position, quotes[pair_position.symbol])
+                    for pair_position in pair_positions
+                ):
+                    closed.extend(
+                        self.execute_pair_close(
+                            account=account,
+                            quotes=quotes,
+                            now=now,
+                            reason="pair_stop_breached",
+                            event_type="PAIR_STOP_CLOSE",
+                        )
+                    )
+                continue
+
             quote = quotes.get(symbol)
             if quote is None:
                 continue
@@ -194,21 +319,15 @@ class PaperTradingEngine:
                 )
                 continue
             if self.broker.stop_breached(position, quote):
-                fill = self.broker.close_position(account=account, quote=quote, now=now)
-                self.ledger.append(
-                    timestamp=now,
-                    version=account.version,
+                self.execute_close(
+                    account=account,
+                    symbol=symbol,
+                    quote=quote,
+                    now=now,
+                    reason="stop_breached",
                     event_type="STOP_CLOSE",
-                    payload={
-                        "symbol": fill.symbol,
-                        "price": fill.price,
-                        "realized_pnl": fill.realized_pnl,
-                        "fee": fill.fee,
-                    },
                 )
                 closed.append(symbol)
-        if closed:
-            self.ledger.save_account(account, now)
         return closed
 
     def checkpoint(self, accounts: Mapping[str, PaperAccount], now: datetime) -> None:
@@ -220,3 +339,13 @@ class PaperTradingEngine:
             event_type="CHECKPOINT",
             payload={"versions": sorted(accounts)},
         )
+
+    @staticmethod
+    def _active_pair_positions(account: PaperAccount) -> list[Position]:
+        linked = [
+            position for position in account.positions.values() if position.pair_id is not None
+        ]
+        if not linked:
+            return []
+        pair_id = linked[0].pair_id
+        return [position for position in linked if position.pair_id == pair_id]
