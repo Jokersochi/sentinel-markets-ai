@@ -130,7 +130,9 @@ class DatabaseLedger(SQLiteLedger):
                 "state_hash": state_hash,
             }
             if exists is None:
-                connection.execute(_ACCOUNT_STATE.insert().values(version=account.version, **values))
+                connection.execute(
+                    _ACCOUNT_STATE.insert().values(version=account.version, **values)
+                )
             else:
                 connection.execute(
                     _ACCOUNT_STATE.update()
@@ -141,20 +143,28 @@ class DatabaseLedger(SQLiteLedger):
 
     def load_account(self, version: str) -> PaperAccount | None:
         with self.engine.connect() as connection:
-            row = connection.execute(
-                select(_ACCOUNT_STATE.c.state_json, _ACCOUNT_STATE.c.state_hash).where(
-                    _ACCOUNT_STATE.c.version == version
+            row = (
+                connection.execute(
+                    select(_ACCOUNT_STATE.c.state_json, _ACCOUNT_STATE.c.state_hash).where(
+                        _ACCOUNT_STATE.c.version == version
+                    )
                 )
-            ).mappings().first()
+                .mappings()
+                .first()
+            )
         if row is None:
             return None
         return _deserialize_account(str(row["state_json"]), str(row["state_hash"]))
 
     def latest_record(self) -> LedgerRecord | None:
         with self.engine.connect() as connection:
-            row = connection.execute(
-                select(_LEDGER_EVENTS).order_by(_LEDGER_EVENTS.c.sequence.desc()).limit(1)
-            ).mappings().first()
+            row = (
+                connection.execute(
+                    select(_LEDGER_EVENTS).order_by(_LEDGER_EVENTS.c.sequence.desc()).limit(1)
+                )
+                .mappings()
+                .first()
+            )
         if row is None:
             return None
         return LedgerRecord(
@@ -232,9 +242,7 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
             opened_at=datetime.fromisoformat(str(raw_position["opened_at"])),
             entry_fee=float(raw_position["entry_fee"]),
             pair_id=(
-                str(raw_position["pair_id"])
-                if raw_position.get("pair_id") is not None
-                else None
+                str(raw_position["pair_id"]) if raw_position.get("pair_id") is not None else None
             ),
         )
     return account
