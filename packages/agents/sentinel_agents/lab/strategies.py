@@ -247,18 +247,18 @@ class StrategyRegistry:
         token = f"{now:%Y-%m-%dT%H:00Z}|{','.join(symbols)}"
         number = int(hashlib.sha256(token.encode()).hexdigest()[:16], 16)
         choices: list[tuple[str | None, Side | None]] = [(None, None)]
-        for symbol in symbols:
-            choices.append((symbol, Side.LONG))
+        for candidate_symbol in symbols:
+            choices.append((candidate_symbol, Side.LONG))
             if allow_shorts:
-                choices.append((symbol, Side.SHORT))
-        symbol, side = choices[number % len(choices)]
-        if symbol is None or side is None:
+                choices.append((candidate_symbol, Side.SHORT))
+        selected_symbol, selected_side = choices[number % len(choices)]
+        if selected_symbol is None or selected_side is None:
             return StrategyDecision("v2.7", Action.HOLD, reason="deterministic_cash")
         return StrategyDecision(
             "v2.7",
             Action.OPEN,
-            symbol,
-            side,
+            selected_symbol,
+            selected_side,
             0.0,
             "deterministic_random",
             0.01,
