@@ -273,5 +273,10 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
                 if raw_position.get("entry_reason") is not None
                 else None
             ),
+            entry_regime=(
+                str(raw_position["entry_regime"])
+                if raw_position.get("entry_regime") is not None
+                else None
+            ),
         )
     return account
