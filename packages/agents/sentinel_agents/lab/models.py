@@ -143,6 +143,11 @@ class PaperAccount:
     fees: float = 0.0
     peak_equity: float = 1000.0
     positions: dict[str, Position] = field(default_factory=dict)
+    risk_day: str | None = None
+    day_start_equity: float | None = None
+    risk_week: str | None = None
+    week_start_equity: float | None = None
+    protection_state: str | None = None
 
     def gross_exposure(self) -> float:
         return sum(position.notional for position in self.positions.values())
@@ -153,6 +158,7 @@ class PaperAccount:
             for symbol, position in self.positions.items():
                 quote = quotes.get(symbol)
                 if quote is None:
+                    value += position.notional
                     continue
                 exit_price = quote.bid if position.side is Side.LONG else quote.ask
                 direction = 1.0 if position.side is Side.LONG else -1.0

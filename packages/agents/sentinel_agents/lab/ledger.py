@@ -138,6 +138,11 @@ class SQLiteLedger:
             "realized_pnl": account.realized_pnl,
             "fees": account.fees,
             "peak_equity": account.peak_equity,
+            "risk_day": account.risk_day,
+            "day_start_equity": account.day_start_equity,
+            "risk_week": account.risk_week,
+            "week_start_equity": account.week_start_equity,
+            "protection_state": account.protection_state,
             "positions": {
                 symbol: self._position_to_json(position)
                 for symbol, position in sorted(account.positions.items())
@@ -178,6 +183,21 @@ class SQLiteLedger:
             realized_pnl=float(data["realized_pnl"]),
             fees=float(data["fees"]),
             peak_equity=float(data["peak_equity"]),
+            risk_day=str(data["risk_day"]) if data.get("risk_day") is not None else None,
+            day_start_equity=(
+                float(data["day_start_equity"])
+                if data.get("day_start_equity") is not None
+                else None
+            ),
+            risk_week=str(data["risk_week"]) if data.get("risk_week") is not None else None,
+            week_start_equity=(
+                float(data["week_start_equity"])
+                if data.get("week_start_equity") is not None
+                else None
+            ),
+            protection_state=(
+                str(data["protection_state"]) if data.get("protection_state") is not None else None
+            ),
         )
         positions = data.get("positions", {})
         if not isinstance(positions, dict):
