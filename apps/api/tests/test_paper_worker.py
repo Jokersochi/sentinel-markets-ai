@@ -37,10 +37,7 @@ class _FakeHistoryProvider:
     ) -> list[tuple[datetime, float]]:
         if symbol != "BTC":
             return []
-        return [
-            (NOW - timedelta(hours=hours - index), 100.0 + index)
-            for index in range(hours)
-        ]
+        return [(NOW - timedelta(hours=hours - index), 100.0 + index) for index in range(hours)]
 
 
 @pytest.mark.asyncio
