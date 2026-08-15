@@ -1,9 +1,8 @@
 from pathlib import Path
 
-from sqlalchemy import create_engine, inspect
-
 from app.core.config import Settings
 from app.workers.paper_runtime import build_runtime
+from sqlalchemy import create_engine, inspect
 
 
 def test_build_runtime_can_initialize_sqlite_pilot_schema(tmp_path: Path) -> None:
