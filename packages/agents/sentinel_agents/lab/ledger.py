@@ -229,5 +229,7 @@ class SQLiteLedger:
             pair_id=str(data["pair_id"]) if data.get("pair_id") is not None else None,
             initial_stop_price=(float(initial_stop) if initial_stop is not None else stop_price),
             initial_risk_at_stop=(float(initial_risk) if initial_risk is not None else None),
-            entry_reason=(str(data["entry_reason"]) if data.get("entry_reason") is not None else None),
+            entry_reason=(
+                str(data["entry_reason"]) if data.get("entry_reason") is not None else None
+            ),
         )
