@@ -236,9 +236,7 @@ def _position_payloads(
             bid, ask = quote
             current_exit_price = bid if side == "long" else ask
             direction = 1.0 if side == "long" else -1.0
-            unrealized_pnl = (
-                direction * quantity * (current_exit_price - entry_price) - entry_fee
-            )
+            unrealized_pnl = direction * quantity * (current_exit_price - entry_price) - entry_fee
         positions.append(
             {
                 "symbol": str(symbol),
