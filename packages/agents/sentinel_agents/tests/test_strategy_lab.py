@@ -16,9 +16,9 @@ from sentinel_agents.lab import (
     PaperTradingEngine,
     Regime,
     RiskEngine,
+    Side,
     SPECS,
     SQLiteLedger,
-    Side,
     StrategyRegistry,
 )
 
