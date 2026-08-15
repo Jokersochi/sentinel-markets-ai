@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict
+from datetime import datetime
+from typing import Any, cast
+
+from sqlalchemy import Column, Integer, MetaData, String, Table, Text, create_engine, select, text
+from sqlalchemy.engine import Engine
+
+from .ledger import LedgerRecord, SQLiteLedger
+from .models import PaperAccount, Position, Side
+
+_METADATA = MetaData()
+_LEDGER_EVENTS = Table(
+    "paper_ledger_events",
+    _METADATA,
+    Column("sequence", Integer, primary_key=True, autoincrement=True),
+    Column("timestamp", String(64), nullable=False),
+    Column("version", String(32), nullable=False),
+    Column("event_type", String(64), nullable=False),
+    Column("payload_json", Text, nullable=False),
+    Column("previous_hash", String(64), nullable=False),
+    Column("record_hash", String(64), nullable=False, unique=True),
+)
+_ACCOUNT_STATE = Table(
+    "paper_account_state",
+    _METADATA,
+    Column("version", String(32), primary_key=True),
+    Column("updated_at", String(64), nullable=False),
+    Column("state_json", Text, nullable=False),
+    Column("state_hash", String(64), nullable=False),
+)
+
+
+class DatabaseLedger(SQLiteLedger):
+    """SQLiteLedger-compatible persistence backed by the application database.
+
+    Production uses PostgreSQL. SQLite URLs are supported only for deterministic tests.
+    Schema creation is delegated to Alembic in production.
+    """
+
+    def __init__(self, database_url: str, *, create_schema: bool = False) -> None:
+        self.engine: Engine = create_engine(database_url, pool_pre_ping=True)
+        if create_schema:
+            _METADATA.create_all(self.engine)
+
+    def append(
+        self,
+        *,
+        timestamp: datetime,
+        version: str,
+        event_type: str,
+        payload: Mapping[str, Any],
+    ) -> LedgerRecord:
+        payload_json = _canonical_payload(payload)
+        timestamp_text = timestamp.isoformat()
+        with self.engine.begin() as connection:
+            if self.engine.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(842150451)"))
+            previous = connection.execute(
+                select(_LEDGER_EVENTS.c.record_hash)
+                .order_by(_LEDGER_EVENTS.c.sequence.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            previous_hash = "GENESIS" if previous is None else str(previous)
+            digest = _record_hash(
+                timestamp=timestamp_text,
+                version=version,
+                event_type=event_type,
+                payload_json=payload_json,
+                previous_hash=previous_hash,
+            )
+            result = connection.execute(
+                _LEDGER_EVENTS.insert().values(
+                    timestamp=timestamp_text,
+                    version=version,
+                    event_type=event_type,
+                    payload_json=payload_json,
+                    previous_hash=previous_hash,
+                    record_hash=digest,
+                )
+            )
+            primary_key = cast(Sequence[object] | None, result.inserted_primary_key)
+            if not primary_key:
+                raise RuntimeError("ledger insert did not return a sequence")
+            sequence_value = primary_key[0]
+            if not isinstance(sequence_value, int):
+                raise RuntimeError("ledger insert returned a non-integer sequence")
+            sequence = sequence_value
+        return LedgerRecord(
+            sequence=sequence,
+            timestamp=timestamp_text,
+            version=version,
+            event_type=event_type,
+            payload_json=payload_json,
+            previous_hash=previous_hash,
+            record_hash=digest,
+        )
+
+    def verify_chain(self) -> bool:
+        previous_hash = "GENESIS"
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                select(_LEDGER_EVENTS).order_by(_LEDGER_EVENTS.c.sequence.asc())
+            ).mappings()
+            for row in rows:
+                if str(row["previous_hash"]) != previous_hash:
+                    return False
+                expected = _record_hash(
+                    timestamp=str(row["timestamp"]),
+                    version=str(row["version"]),
+                    event_type=str(row["event_type"]),
+                    payload_json=str(row["payload_json"]),
+                    previous_hash=previous_hash,
+                )
+                if expected != str(row["record_hash"]):
+                    return False
+                previous_hash = expected
+        return True
+
+    def save_account(self, account: PaperAccount, updated_at: datetime) -> str:
+        state_json, state_hash = _serialize_account(account)
+        with self.engine.begin() as connection:
+            exists = connection.execute(
+                select(_ACCOUNT_STATE.c.version).where(_ACCOUNT_STATE.c.version == account.version)
+            ).scalar_one_or_none()
+            values = {
+                "updated_at": updated_at.isoformat(),
+                "state_json": state_json,
+                "state_hash": state_hash,
+            }
+            if exists is None:
+                connection.execute(
+                    _ACCOUNT_STATE.insert().values(version=account.version, **values)
+                )
+            else:
+                connection.execute(
+                    _ACCOUNT_STATE.update()
+                    .where(_ACCOUNT_STATE.c.version == account.version)
+                    .values(**values)
+                )
+        return state_hash
+
+    def load_account(self, version: str) -> PaperAccount | None:
+        with self.engine.connect() as connection:
+            row = (
+                connection.execute(
+                    select(_ACCOUNT_STATE.c.state_json, _ACCOUNT_STATE.c.state_hash).where(
+                        _ACCOUNT_STATE.c.version == version
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        return _deserialize_account(str(row["state_json"]), str(row["state_hash"]))
+
+    def latest_record(self) -> LedgerRecord | None:
+        with self.engine.connect() as connection:
+            row = (
+                connection.execute(
+                    select(_LEDGER_EVENTS).order_by(_LEDGER_EVENTS.c.sequence.desc()).limit(1)
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        return LedgerRecord(
+            sequence=int(row["sequence"]),
+            timestamp=str(row["timestamp"]),
+            version=str(row["version"]),
+            event_type=str(row["event_type"]),
+            payload_json=str(row["payload_json"]),
+            previous_hash=str(row["previous_hash"]),
+            record_hash=str(row["record_hash"]),
+        )
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+
+def _canonical_payload(payload: Mapping[str, Any]) -> str:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def _record_hash(
+    *, timestamp: str, version: str, event_type: str, payload_json: str, previous_hash: str
+) -> str:
+    raw = "|".join([timestamp, version, event_type, payload_json, previous_hash])
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _serialize_account(account: PaperAccount) -> tuple[str, str]:
+    positions: dict[str, dict[str, Any]] = {}
+    for symbol, position in sorted(account.positions.items()):
+        data = asdict(position)
+        data["side"] = position.side.value
+        data["opened_at"] = position.opened_at.isoformat()
+        positions[symbol] = data
+    state = {
+        "version": account.version,
+        "starting_equity": account.starting_equity,
+        "cash": account.cash,
+        "realized_pnl": account.realized_pnl,
+        "fees": account.fees,
+        "peak_equity": account.peak_equity,
+        "positions": positions,
+    }
+    state_json = _canonical_payload(state)
+    return state_json, hashlib.sha256(state_json.encode()).hexdigest()
+
+
+def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
+    if hashlib.sha256(state_json.encode()).hexdigest() != state_hash:
+        raise RuntimeError("account state hash mismatch")
+    data = json.loads(state_json)
+    if not isinstance(data, dict):
+        raise RuntimeError("invalid account state payload")
+    account = PaperAccount(
+        version=str(data["version"]),
+        starting_equity=float(data["starting_equity"]),
+        cash=float(data["cash"]),
+        realized_pnl=float(data["realized_pnl"]),
+        fees=float(data["fees"]),
+        peak_equity=float(data["peak_equity"]),
+    )
+    raw_positions = data.get("positions", {})
+    if not isinstance(raw_positions, dict):
+        raise RuntimeError("invalid account positions payload")
+    for symbol, raw_position in raw_positions.items():
+        if not isinstance(raw_position, dict):
+            raise RuntimeError("invalid position payload")
+        account.positions[str(symbol)] = Position(
+            symbol=str(raw_position["symbol"]),
+            side=Side(str(raw_position["side"])),
+            quantity=float(raw_position["quantity"]),
+            entry_price=float(raw_position["entry_price"]),
+            stop_price=float(raw_position["stop_price"]),
+            notional=float(raw_position["notional"]),
+            opened_at=datetime.fromisoformat(str(raw_position["opened_at"])),
+            entry_fee=float(raw_position["entry_fee"]),
+            pair_id=(
+                str(raw_position["pair_id"]) if raw_position.get("pair_id") is not None else None
+            ),
+        )
+    return account

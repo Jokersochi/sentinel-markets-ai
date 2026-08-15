@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Sequence
+from datetime import datetime, time
+from typing import Protocol
+from zoneinfo import ZoneInfo
+
+from sentinel_data.providers import MarketQuote as ProviderQuote
+
+from sentinel_agents.lab import AssetClass, MarketQuote
+
+from .models import MarketDataBatch, MarketObservation, RuntimeInstrument
+
+
+class AsyncQuoteProvider(Protocol):
+    async def get_quote(self, symbol: str) -> ProviderQuote: ...
+
+
+class MarketDataGateway(Protocol):
+    async def fetch(
+        self, instruments: Sequence[RuntimeInstrument], *, now: datetime
+    ) -> MarketDataBatch: ...
+
+
+class CompositeMarketDataGateway:
+    def __init__(
+        self,
+        *,
+        crypto_provider: AsyncQuoteProvider,
+        equity_provider: AsyncQuoteProvider | None = None,
+        crypto_spread_bps: float = 5.0,
+        equity_spread_bps: float = 3.0,
+    ) -> None:
+        self.crypto_provider = crypto_provider
+        self.equity_provider = equity_provider
+        self.crypto_spread_bps = crypto_spread_bps
+        self.equity_spread_bps = equity_spread_bps
+
+    async def fetch(
+        self, instruments: Sequence[RuntimeInstrument], *, now: datetime
+    ) -> MarketDataBatch:
+        results = await asyncio.gather(
+            *(self._fetch_one(instrument, now=now) for instrument in instruments),
+            return_exceptions=True,
+        )
+        quotes: dict[str, MarketQuote] = {}
+        observations: list[MarketObservation] = []
+        errors: dict[str, str] = {}
+        for instrument, result in zip(instruments, results, strict=True):
+            if isinstance(result, BaseException):
+                errors[instrument.symbol] = f"{type(result).__name__}: {result}"
+                continue
+            quote, observation = result
+            quotes[instrument.symbol] = quote
+            observations.append(observation)
+        return MarketDataBatch(quotes=quotes, observations=tuple(observations), errors=errors)
+
+    async def _fetch_one(
+        self, instrument: RuntimeInstrument, *, now: datetime
+    ) -> tuple[MarketQuote, MarketObservation]:
+        if instrument.asset_class is AssetClass.CRYPTO:
+            provider = self.crypto_provider
+            spread_bps = self.crypto_spread_bps
+            market_open = True
+        else:
+            if self.equity_provider is None:
+                raise RuntimeError("equity provider is not configured")
+            provider = self.equity_provider
+            spread_bps = self.equity_spread_bps
+            market_open = is_us_regular_session(now)
+        provider_quote = await provider.get_quote(instrument.provider_symbol)
+        return normalize_provider_quote(
+            provider_quote,
+            instrument=instrument,
+            now=now,
+            spread_bps=spread_bps,
+            market_open=market_open,
+        )
+
+
+def normalize_provider_quote(
+    provider_quote: ProviderQuote,
+    *,
+    instrument: RuntimeInstrument,
+    now: datetime,
+    spread_bps: float,
+    market_open: bool,
+) -> tuple[MarketQuote, MarketObservation]:
+    if provider_quote.price <= 0:
+        raise ValueError(f"invalid provider price for {instrument.symbol}")
+    if spread_bps < 0:
+        raise ValueError("synthetic spread must be non-negative")
+    half_spread = provider_quote.price * spread_bps / 20_000.0
+    bid = provider_quote.price - half_spread
+    ask = provider_quote.price + half_spread
+    quote = MarketQuote(
+        symbol=instrument.symbol,
+        asset_class=instrument.asset_class,
+        timestamp=now,
+        bid=bid,
+        ask=ask,
+        market_open=market_open,
+        last_trade_timestamp=now,
+    )
+    observation = MarketObservation(
+        captured_at=now,
+        symbol=instrument.symbol,
+        asset_class=instrument.asset_class,
+        bid=bid,
+        ask=ask,
+        source=provider_quote.source,
+        change_percent_24h=provider_quote.change_percent_24h,
+        market_open=market_open,
+        synthetic_spread_bps=spread_bps,
+    )
+    return quote, observation
+
+
+def is_us_regular_session(now: datetime) -> bool:
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    if local.weekday() >= 5:
+        return False
+    clock = local.timetz().replace(tzinfo=None)
+    return time(9, 30) <= clock < time(16, 0)
+
+
+DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
+    RuntimeInstrument("BTC/USD", "BTC", AssetClass.CRYPTO),
+    RuntimeInstrument("ETH/USD", "ETH", AssetClass.CRYPTO),
+    RuntimeInstrument("SOL/USD", "SOL", AssetClass.CRYPTO),
+    RuntimeInstrument("SPY", "SPY", AssetClass.ETF),
+    RuntimeInstrument("QQQ", "QQQ", AssetClass.ETF),
+    RuntimeInstrument("GLD", "GLD", AssetClass.ETF),
+    RuntimeInstrument("TLT", "TLT", AssetClass.ETF),
+)

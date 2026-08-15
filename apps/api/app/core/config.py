@@ -28,6 +28,19 @@ class Settings(BaseSettings):
     algorithm: str = Field(default="HS256", validation_alias="ALGORITHM")
     demo_mode: bool = Field(default=False, validation_alias="DEMO_MODE")
 
+    twelve_data_api_key: str | None = Field(default=None, validation_alias="TWELVE_DATA_API_KEY")
+    coingecko_api_key: str | None = Field(default=None, validation_alias="COINGECKO_API_KEY")
+    finnhub_api_key: str | None = Field(default=None, validation_alias="FINNHUB_API_KEY")
+    paper_runtime_interval_seconds: int = Field(
+        default=3600, ge=60, validation_alias="PAPER_RUNTIME_INTERVAL_SECONDS"
+    )
+    paper_runtime_crypto_spread_bps: float = Field(
+        default=5.0, ge=0.0, le=15.0, validation_alias="PAPER_RUNTIME_CRYPTO_SPREAD_BPS"
+    )
+    paper_runtime_equity_spread_bps: float = Field(
+        default=3.0, ge=0.0, le=15.0, validation_alias="PAPER_RUNTIME_EQUITY_SPREAD_BPS"
+    )
+
     cors_origins: list[str] = Field(
         default_factory=lambda: ["https://sentinelmarkets.ai"],
         validation_alias="CORS_ORIGINS",
@@ -47,6 +60,9 @@ class Settings(BaseSettings):
             ("database_url", "DATABASE_URL"),
             ("redis_url", "REDIS_URL"),
             ("secret_key", "SECRET_KEY"),
+            ("twelve_data_api_key", "TWELVE_DATA_API_KEY"),
+            ("coingecko_api_key", "COINGECKO_API_KEY"),
+            ("finnhub_api_key", "FINNHUB_API_KEY"),
         ]
         for field_name, secret_key in secret_fields:
             vault_value = get_secret(secret_key)
