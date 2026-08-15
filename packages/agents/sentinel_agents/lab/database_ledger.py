@@ -209,6 +209,11 @@ def _serialize_account(account: PaperAccount) -> tuple[str, str]:
         "realized_pnl": account.realized_pnl,
         "fees": account.fees,
         "peak_equity": account.peak_equity,
+        "risk_day": account.risk_day,
+        "day_start_equity": account.day_start_equity,
+        "risk_week": account.risk_week,
+        "week_start_equity": account.week_start_equity,
+        "protection_state": account.protection_state,
         "positions": positions,
     }
     state_json = _canonical_payload(state)
@@ -228,6 +233,23 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
         realized_pnl=float(data["realized_pnl"]),
         fees=float(data["fees"]),
         peak_equity=float(data["peak_equity"]),
+        risk_day=str(data["risk_day"]) if data.get("risk_day") is not None else None,
+        day_start_equity=(
+            float(data["day_start_equity"])
+            if data.get("day_start_equity") is not None
+            else None
+        ),
+        risk_week=str(data["risk_week"]) if data.get("risk_week") is not None else None,
+        week_start_equity=(
+            float(data["week_start_equity"])
+            if data.get("week_start_equity") is not None
+            else None
+        ),
+        protection_state=(
+            str(data["protection_state"])
+            if data.get("protection_state") is not None
+            else None
+        ),
     )
     raw_positions = data.get("positions", {})
     if not isinstance(raw_positions, dict):
@@ -248,7 +270,9 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
             opened_at=datetime.fromisoformat(str(raw_position["opened_at"])),
             entry_fee=float(raw_position["entry_fee"]),
             pair_id=(
-                str(raw_position["pair_id"]) if raw_position.get("pair_id") is not None else None
+                str(raw_position["pair_id"])
+                if raw_position.get("pair_id") is not None
+                else None
             ),
             initial_stop_price=(float(initial_stop) if initial_stop is not None else stop_price),
             initial_risk_at_stop=(float(initial_risk) if initial_risk is not None else None),
