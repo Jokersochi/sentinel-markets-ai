@@ -15,21 +15,29 @@ from app.schemas.paper import PaperRunStatus, PaperStatusResponse, PaperStrategy
 class PaperStatsService:
     async def status(self, session: AsyncSession) -> PaperStatusResponse:
         account_rows = (
-            await session.execute(
-                text(
-                    "SELECT version, updated_at, state_json "
-                    "FROM paper_account_state ORDER BY version"
+            (
+                await session.execute(
+                    text(
+                        "SELECT version, updated_at, state_json "
+                        "FROM paper_account_state ORDER BY version"
+                    )
                 )
             )
-        ).mappings().all()
+            .mappings()
+            .all()
+        )
         snapshot_rows = (
-            await session.execute(
-                text(
-                    "SELECT symbol, bid, ask, captured_at "
-                    "FROM paper_market_snapshots ORDER BY captured_at DESC LIMIT 500"
+            (
+                await session.execute(
+                    text(
+                        "SELECT symbol, bid, ask, captured_at "
+                        "FROM paper_market_snapshots ORDER BY captured_at DESC LIMIT 500"
+                    )
                 )
             )
-        ).mappings().all()
+            .mappings()
+            .all()
+        )
         latest_prices: dict[str, tuple[float, float]] = {}
         for row in snapshot_rows:
             symbol = str(row["symbol"])
@@ -48,13 +56,17 @@ class PaperStatsService:
         strategies.sort(key=lambda item: item.return_pct, reverse=True)
 
         run_row = (
-            await session.execute(
-                text(
-                    "SELECT started_at, finished_at, status, universe_size, tradable_quotes, "
-                    "errors_json FROM paper_runtime_runs ORDER BY started_at DESC LIMIT 1"
+            (
+                await session.execute(
+                    text(
+                        "SELECT started_at, finished_at, status, universe_size, tradable_quotes, "
+                        "errors_json FROM paper_runtime_runs ORDER BY started_at DESC LIMIT 1"
+                    )
                 )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
         latest_run = None
         if run_row is not None:
             latest_run = PaperRunStatus(
@@ -98,7 +110,9 @@ def _build_strategy_status(
         direction = 1.0 if side == "long" else -1.0
         equity += notional + direction * quantity * (exit_price - entry_price)
     return_pct = ((equity / starting_equity) - 1.0) * 100.0 if starting_equity > 0 else 0.0
-    drawdown_pct = max(0.0, (peak_equity - equity) / peak_equity * 100.0) if peak_equity > 0 else 0.0
+    drawdown_pct = (
+        max(0.0, (peak_equity - equity) / peak_equity * 100.0) if peak_equity > 0 else 0.0
+    )
     return PaperStrategyStatus(
         version=version,
         updated_at=updated_at,
