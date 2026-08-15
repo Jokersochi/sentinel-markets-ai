@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -22,7 +22,7 @@ from sentinel_agents.lab import (
     StrategyRegistry,
 )
 
-NOW = datetime(2026, 8, 15, 6, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 8, 15, 6, 0, tzinfo=UTC)
 
 
 def quote(
@@ -300,9 +300,7 @@ def test_pair_execution_is_atomic_when_second_leg_is_bad(tmp_path: Path) -> None
     engine = PaperTradingEngine(ledger)
     account = PaperAccount(version="v2.6")
     decision = StrategyRegistry.pairs(
-        MarketFeatures(
-            symbol="BTC/USD", regime=Regime.RANGE, correlation=0.9, pair_z_score=2.2
-        ),
+        MarketFeatures(symbol="BTC/USD", regime=Regime.RANGE, correlation=0.9, pair_z_score=2.2),
         MarketFeatures(symbol="ETH/USD", regime=Regime.RANGE),
     )
     first = quote("BTC/USD", bid=100.0, ask=100.05)
@@ -324,9 +322,7 @@ def test_pair_execution_opens_both_legs(tmp_path: Path) -> None:
     engine = PaperTradingEngine(ledger)
     account = PaperAccount(version="v2.6")
     decision = StrategyRegistry.pairs(
-        MarketFeatures(
-            symbol="BTC/USD", regime=Regime.RANGE, correlation=0.9, pair_z_score=2.2
-        ),
+        MarketFeatures(symbol="BTC/USD", regime=Regime.RANGE, correlation=0.9, pair_z_score=2.2),
         MarketFeatures(symbol="ETH/USD", regime=Regime.RANGE),
     )
     engine.execute_pair_open(
