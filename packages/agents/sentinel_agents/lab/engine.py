@@ -223,9 +223,7 @@ class PaperTradingEngine:
                 raise ValueError(f"missing executable quote for pair leg {position.symbol}")
             quality = self.quality_policy.check_existing_position(quote, now)
             if not quality.tradable:
-                raise ValueError(
-                    f"pair leg {position.symbol} is not executable: {quality.reason}"
-                )
+                raise ValueError(f"pair leg {position.symbol} is not executable: {quality.reason}")
 
         fills = [
             self.broker.close_position(
@@ -344,7 +342,9 @@ class PaperTradingEngine:
 
     @staticmethod
     def _active_pair_positions(account: PaperAccount) -> list[Position]:
-        linked = [position for position in account.positions.values() if position.pair_id is not None]
+        linked = [
+            position for position in account.positions.values() if position.pair_id is not None
+        ]
         if not linked:
             return []
         pair_id = linked[0].pair_id
