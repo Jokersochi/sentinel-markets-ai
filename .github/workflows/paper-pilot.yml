@@ -1,0 +1,169 @@
+name: Hourly Paper Pilot
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/paper-pilot.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hourly-paper-pilot
+  cancel-in-progress: false
+
+jobs:
+  paper-cycle:
+    name: Run Paper Cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: apps/api:packages/agents:packages/data_providers:packages/shared
+      APP_ENV: development
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+      TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install --upgrade pip uv
+
+      - name: Install dependencies
+        run: uv sync --no-install-project
+
+      - name: Restore latest paper state
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATE_DIR="${RUNNER_TEMP}/sentinel-paper-pilot"
+          mkdir -p "${STATE_DIR}"
+          echo "PAPER_STATE_DIR=${STATE_DIR}" >> "${GITHUB_ENV}"
+          echo "DATABASE_URL=sqlite:///${STATE_DIR}/paper.db" >> "${GITHUB_ENV}"
+
+          if git ls-remote --exit-code --heads origin paper-state >/dev/null 2>&1; then
+            git fetch --depth=1 origin paper-state
+            git show FETCH_HEAD:paper.db > "${STATE_DIR}/paper.db"
+            echo "Restored paper.db from paper-state"
+          else
+            echo "No paper-state branch yet; starting a fresh virtual account"
+          fi
+
+      - name: Run one paper cycle
+        run: uv run python -m app.workers.paper_runtime --once --init-schema
+
+      - name: Verify ledger and build state summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run python - <<'PY'
+          import json
+          import os
+          import sqlite3
+          from pathlib import Path
+
+          from sentinel_agents.lab.database_ledger import DatabaseLedger
+
+          database_url = os.environ["DATABASE_URL"]
+          state_dir = Path(os.environ["PAPER_STATE_DIR"])
+          ledger = DatabaseLedger(database_url)
+          try:
+              if not ledger.verify_chain():
+                  raise SystemExit("paper ledger hash chain verification failed")
+          finally:
+              ledger.close()
+
+          connection = sqlite3.connect(state_dir / "paper.db")
+          connection.row_factory = sqlite3.Row
+          try:
+              run = connection.execute(
+                  "SELECT started_at, finished_at, status, universe_size, tradable_quotes, errors_json "
+                  "FROM paper_runtime_runs ORDER BY id DESC LIMIT 1"
+              ).fetchone()
+              accounts = connection.execute(
+                  "SELECT version, updated_at, state_json FROM paper_account_state ORDER BY version"
+              ).fetchall()
+          finally:
+              connection.close()
+
+          if run is None:
+              raise SystemExit("paper runtime did not persist a run")
+
+          strategies = []
+          for account in accounts:
+              state = json.loads(account["state_json"])
+              strategies.append(
+                  {
+                      "version": account["version"],
+                      "updated_at": account["updated_at"],
+                      "starting_equity": state.get("starting_equity", 1000.0),
+                      "cash": state.get("cash", 0.0),
+                      "realized_pnl": state.get("realized_pnl", 0.0),
+                      "fees": state.get("fees", 0.0),
+                      "open_positions": len(state.get("positions", {})),
+                  }
+              )
+
+          payload = {
+              "mode": "paper",
+              "real_orders_enabled": False,
+              "latest_run": {
+                  "started_at": run["started_at"],
+                  "finished_at": run["finished_at"],
+                  "status": run["status"],
+                  "universe_size": run["universe_size"],
+                  "tradable_quotes": run["tradable_quotes"],
+                  "errors": json.loads(run["errors_json"]),
+              },
+              "strategies": strategies,
+          }
+          (state_dir / "summary.json").write_text(
+              json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8"
+          )
+          print(json.dumps(payload, indent=2, sort_keys=True))
+          PY
+
+      - name: Publish latest paper state
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUBLISH_DIR="${RUNNER_TEMP}/paper-state-publish"
+          mkdir -p "${PUBLISH_DIR}"
+          cp "${PAPER_STATE_DIR}/paper.db" "${PUBLISH_DIR}/paper.db"
+          cp "${PAPER_STATE_DIR}/summary.json" "${PUBLISH_DIR}/summary.json"
+
+          git config user.name "sentinel-paper-bot"
+          git config user.email "sentinel-paper-bot@users.noreply.github.com"
+          git switch --orphan paper-state-next
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx >/dev/null 2>&1 || true
+          cp "${PUBLISH_DIR}/paper.db" ./paper.db
+          cp "${PUBLISH_DIR}/summary.json" ./summary.json
+          git add paper.db summary.json
+          git commit -m "paper: persist run ${GITHUB_RUN_ID}"
+          git push --force origin HEAD:paper-state
+
+      - name: Write run summary
+        shell: bash
+        run: |
+          echo "## Sentinel hourly paper pilot" >> "${GITHUB_STEP_SUMMARY}"
+          echo "" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Mode: paper only" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
+          echo "" >> "${GITHUB_STEP_SUMMARY}"
+          echo '```json' >> "${GITHUB_STEP_SUMMARY}"
+          cat "${PAPER_STATE_DIR}/summary.json" >> "${GITHUB_STEP_SUMMARY}"
+          echo '```' >> "${GITHUB_STEP_SUMMARY}"

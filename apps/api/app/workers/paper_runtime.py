@@ -1,7 +1,7 @@
 """Long-running hourly paper-trading worker.
 
 This process deliberately has no live broker/exchange integration. It reads market data,
-executes only the in-process PaperBroker, and persists virtual state to PostgreSQL.
+executes only the in-process PaperBroker, and persists virtual state to the configured database.
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ from app.core.logging import setup_logging
 logger = logging.getLogger(__name__)
 
 
-def build_runtime(settings: Settings) -> tuple[PaperRuntime, DatabaseLedger, DatabaseRuntimeStore]:
+def build_runtime(
+    settings: Settings, *, create_schema: bool = False
+) -> tuple[PaperRuntime, DatabaseLedger, DatabaseRuntimeStore]:
     equity_provider: AsyncQuoteProvider | None = None
     if settings.finnhub_api_key:
         equity_provider = FinnhubProvider(settings.finnhub_api_key)
@@ -42,8 +44,8 @@ def build_runtime(settings: Settings) -> tuple[PaperRuntime, DatabaseLedger, Dat
         crypto_spread_bps=settings.paper_runtime_crypto_spread_bps,
         equity_spread_bps=settings.paper_runtime_equity_spread_bps,
     )
-    ledger = DatabaseLedger(settings.database_url)
-    store = DatabaseRuntimeStore(settings.database_url)
+    ledger = DatabaseLedger(settings.database_url, create_schema=create_schema)
+    store = DatabaseRuntimeStore(settings.database_url, create_schema=create_schema)
     instruments = (
         DEFAULT_UNIVERSE
         if equity_provider is not None
@@ -76,7 +78,7 @@ async def run_forever(runtime: PaperRuntime, *, interval_seconds: int) -> None:
 
 
 async def _async_main(args: argparse.Namespace, settings: Settings) -> None:
-    runtime, ledger, store = build_runtime(settings)
+    runtime, ledger, store = build_runtime(settings, create_schema=args.init_schema)
     try:
         if args.once:
             summary = await runtime.run_once()
@@ -93,6 +95,11 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sentinel paper-trading runtime")
     parser.add_argument("--once", action="store_true", help="Run exactly one paper cycle")
     parser.add_argument("--interval", type=int, default=None, help="Loop cadence in seconds")
+    parser.add_argument(
+        "--init-schema",
+        action="store_true",
+        help="Create missing paper tables before running (intended for SQLite pilots/tests)",
+    )
     return parser.parse_args()
 
 
