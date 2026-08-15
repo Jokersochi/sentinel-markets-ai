@@ -22,6 +22,7 @@ from .features import FeatureBuilder
 from .market_data import MarketDataGateway
 from .models import MarketObservation, RuntimeInstrument, RuntimeRunSummary
 from .store import RuntimeStore
+from .trailing import trailing_stop_adjustment
 
 
 @dataclass(slots=True)
@@ -129,6 +130,33 @@ class PaperRuntime:
                 closed_versions.add(version)
                 lifecycle_reasons[version] = "stop_breached"
 
+        for version, account in accounts.items():
+            if version in blocked_versions or version in closed_versions:
+                continue
+            for symbol, position in list(account.positions.items()):
+                quote = batch.quotes.get(symbol)
+                if quote is None:
+                    continue
+                adjustment = trailing_stop_adjustment(
+                    account=account,
+                    position=position,
+                    quote=quote,
+                    feature=features.get(symbol),
+                )
+                if adjustment is None:
+                    continue
+                try:
+                    engine.tighten_stop(
+                        account=account,
+                        symbol=symbol,
+                        new_stop=adjustment.new_stop,
+                        now=started_at,
+                        reason=adjustment.reason,
+                        r_multiple=adjustment.r_multiple,
+                    )
+                except ValueError as exc:
+                    execution_errors[f"{version}:trailing"] = str(exc)
+
         pair_feature = self._pair_feature(features, histories)
         feature_values = list(features.values())
         for version, account in accounts.items():
@@ -232,11 +260,13 @@ class PaperRuntime:
                 else:
                     if decision.symbol is None:
                         raise ValueError("open decision is missing symbol")
+                    feature = eligible_features.get(decision.symbol)
                     engine.execute_open(
                         account=account,
                         decision=decision,
                         quote=eligible_quotes[decision.symbol],
                         now=started_at,
+                        entry_regime=feature.regime if feature is not None else None,
                     )
             except (KeyError, ValueError) as exc:
                 execution_errors[version] = str(exc)
