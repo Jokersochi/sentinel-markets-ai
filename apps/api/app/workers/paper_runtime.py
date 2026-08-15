@@ -150,9 +150,7 @@ async def _async_main(args: argparse.Namespace, settings: Settings) -> None:
     runtime, ledger, store = build_runtime(settings, create_schema=args.init_schema)
     try:
         if args.warm_start_hours:
-            seeded = await warm_start_crypto_history(
-                settings, store, hours=args.warm_start_hours
-            )
+            seeded = await warm_start_crypto_history(settings, store, hours=args.warm_start_hours)
             logger.info("paper runtime warm-start seeded %s historical samples", seeded)
         if args.once:
             summary = await runtime.run_once()
