@@ -1,0 +1,11 @@
+{
+  "canonical_repo": "Jokersochi/sentinel-markets-ai",
+  "execution_mode": "paper_only",
+  "real_orders_enabled": false,
+  "pilot_state_backend": "paper-state SQLite snapshot",
+  "production_state_backend": "dedicated PostgreSQL required",
+  "client_trust": "untrusted",
+  "client_service_secrets_allowed": false,
+  "client_authoritative_market_state_allowed": false,
+  "client_real_execution_allowed": false
+}
