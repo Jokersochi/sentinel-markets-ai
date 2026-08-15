@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from app.workers.paper_report import build_paper_report
 from sentinel_agents.lab import (
     Action,
     AssetClass,
@@ -14,8 +15,6 @@ from sentinel_agents.lab import (
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.lab.ledger import SQLiteLedger
 from sentinel_agents.runtime import DatabaseRuntimeStore, MarketObservation, RuntimeRunSummary
-
-from app.workers.paper_report import build_paper_report
 
 NOW = datetime(2026, 8, 15, 18, 0, tzinfo=UTC)
 
