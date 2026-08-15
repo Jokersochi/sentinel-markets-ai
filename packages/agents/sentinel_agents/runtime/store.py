@@ -70,7 +70,10 @@ class InMemoryRuntimeStore:
         self.observations.extend(observations)
 
     def load_history(self, symbol: str, *, limit: int = 72) -> list[MarketObservation]:
-        matching = [item for item in self.observations if item.symbol == symbol]
+        matching = sorted(
+            (item for item in self.observations if item.symbol == symbol),
+            key=lambda item: item.captured_at,
+        )
         return matching[-limit:]
 
     def record_run(self, summary: RuntimeRunSummary) -> None:
