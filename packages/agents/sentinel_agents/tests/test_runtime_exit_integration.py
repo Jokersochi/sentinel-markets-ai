@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sentinel_agents.lab import AssetClass, PaperAccount, Position, Side, SQLiteLedger
@@ -15,7 +17,7 @@ NOW = datetime(2026, 8, 15, 18, 7, tzinfo=UTC)
 
 class _Gateway:
     async def fetch(
-        self, instruments: tuple[RuntimeInstrument, ...], *, now: datetime
+        self, instruments: Sequence[RuntimeInstrument], *, now: datetime
     ) -> MarketDataBatch:
         observation = MarketObservation(
             captured_at=now,
@@ -36,7 +38,7 @@ class _Gateway:
 
 @pytest.mark.asyncio
 async def test_runtime_closes_expired_random_control_and_does_not_reopen_same_cycle(
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     ledger = SQLiteLedger(tmp_path / "runtime-exit.sqlite3")
     account = PaperAccount(
@@ -87,11 +89,6 @@ async def test_runtime_closes_expired_random_control_and_does_not_reopen_same_cy
     assert restored is not None
     assert restored.positions == {}
     assert summary.decisions["v2.7"].startswith("closed:random_control_time_stop")
-    records = []
-    while True:
-        latest = ledger.latest_record()
-        if latest is None:
-            break
-        records.append(latest.event_type)
-        break
-    assert "OPEN" not in records
+    latest = ledger.latest_record()
+    assert latest is not None
+    assert latest.event_type == "CHECKPOINT"
