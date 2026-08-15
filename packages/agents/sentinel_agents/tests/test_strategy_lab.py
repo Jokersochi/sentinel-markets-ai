@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-
 from sentinel_agents.lab import (
+    SPECS,
     Action,
     AssetClass,
     DataQualityPolicy,
@@ -17,7 +17,6 @@ from sentinel_agents.lab import (
     Regime,
     RiskEngine,
     Side,
-    SPECS,
     SQLiteLedger,
     StrategyRegistry,
 )
