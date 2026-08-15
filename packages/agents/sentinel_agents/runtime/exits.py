@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Sequence
 
 from sentinel_agents.lab import MarketFeatures, PaperAccount, Regime, Side
 
@@ -72,9 +72,12 @@ def should_exit_position(
         if not feature.absolute_trend_positive or feature.relative_strength < 0.50:
             return ExitDecision(True, "relative_strength_lost")
         strongest = max(all_features, key=lambda item: item.relative_strength, default=None)
-        if strongest is not None and strongest.symbol != symbol:
-            if strongest.relative_strength - feature.relative_strength >= 0.05:
-                return ExitDecision(True, "relative_strength_rotated")
+        if (
+            strongest is not None
+            and strongest.symbol != symbol
+            and strongest.relative_strength - feature.relative_strength >= 0.05
+        ):
+            return ExitDecision(True, "relative_strength_rotated")
         if age >= timedelta(hours=24):
             return ExitDecision(True, "relative_strength_time_stop")
         return ExitDecision(False)
@@ -88,9 +91,12 @@ def should_exit_position(
         if not feature.absolute_trend_positive or feature.regime in {Regime.STRESS, Regime.MIXED}:
             return ExitDecision(True, "rotation_signal_lost")
         strongest = max(all_features, key=lambda item: item.score, default=None)
-        if strongest is not None and strongest.symbol != symbol:
-            if strongest.score - feature.score >= 0.04:
-                return ExitDecision(True, "rotation_winner_changed")
+        if (
+            strongest is not None
+            and strongest.symbol != symbol
+            and strongest.score - feature.score >= 0.04
+        ):
+            return ExitDecision(True, "rotation_winner_changed")
         if age >= timedelta(hours=24):
             return ExitDecision(True, "rotation_time_stop")
         return ExitDecision(False)
