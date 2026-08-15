@@ -8,6 +8,7 @@ from sentinel_agents.lab import (
     Action,
     MarketFeatures,
     MarketQuote,
+    PaperAccount,
     PaperTradingEngine,
     Regime,
     StrategyDecision,
@@ -49,9 +50,66 @@ class PaperRuntime:
         accounts = {version: engine.load_or_create_account(version) for version in SPECS}
         execution_errors = dict(batch.errors)
         closed_versions: set[str] = set()
+        blocked_versions: set[str] = set()
         lifecycle_reasons: dict[str, str] = {}
+        protection_reasons: dict[str, str] = {}
 
         for version, account in accounts.items():
+            current_equity = account.equity(batch.quotes)
+            protection = engine.risk_engine.evaluate_protection(
+                account=account,
+                current_equity=current_equity,
+                limits=SPECS[version].limits,
+                now=started_at,
+            )
+            if protection.changed:
+                event_type = (
+                    "RISK_PROTECTION_TRIGGERED"
+                    if protection.state is not None
+                    else "RISK_PROTECTION_RESET"
+                )
+                self.ledger.append(
+                    timestamp=started_at,
+                    version=version,
+                    event_type=event_type,
+                    payload={
+                        "state": protection.state,
+                        "equity": current_equity,
+                        "day_start_equity": account.day_start_equity,
+                        "week_start_equity": account.week_start_equity,
+                        "peak_equity": account.peak_equity,
+                    },
+                )
+            if protection.state is None:
+                continue
+            blocked_versions.add(version)
+            protection_reasons[version] = protection.state
+            if not account.positions:
+                continue
+            try:
+                closed = self._close_for_protection(
+                    engine=engine,
+                    account=account,
+                    quotes=batch.quotes,
+                    now=started_at,
+                    reason=protection.state,
+                )
+            except (KeyError, ValueError) as exc:
+                execution_errors[f"{version}:protection"] = str(exc)
+                self.ledger.append(
+                    timestamp=started_at,
+                    version=version,
+                    event_type="EXECUTION_REJECTED",
+                    payload={"reason": str(exc), "decision": protection.state},
+                )
+            else:
+                if closed:
+                    closed_versions.add(version)
+                    lifecycle_reasons[version] = f"risk_{protection.state}"
+
+        for version, account in accounts.items():
+            if version in blocked_versions:
+                continue
             try:
                 stopped = engine.process_stops(
                     account=account,
@@ -74,7 +132,11 @@ class PaperRuntime:
         pair_feature = self._pair_feature(features, histories)
         feature_values = list(features.values())
         for version, account in accounts.items():
-            if not account.positions or version in closed_versions:
+            if (
+                not account.positions
+                or version in closed_versions
+                or version in blocked_versions
+            ):
                 continue
 
             if version == "v2.6":
@@ -157,6 +219,7 @@ class PaperRuntime:
                 decision.action is not Action.OPEN
                 or account.positions
                 or version in closed_versions
+                or version in blocked_versions
             ):
                 continue
             try:
@@ -200,6 +263,8 @@ class PaperRuntime:
         for version, reason in lifecycle_reasons.items():
             next_reason = decision_reasons.get(version, "none")
             decision_reasons[version] = f"closed:{reason}; next={next_reason}"
+        for version, reason in protection_reasons.items():
+            decision_reasons[version] = f"blocked:{reason}"
         summary = RuntimeRunSummary(
             started_at=started_at,
             finished_at=finished_at,
@@ -211,6 +276,39 @@ class PaperRuntime:
         )
         self.store.record_run(summary)
         return summary
+
+    @staticmethod
+    def _close_for_protection(
+        *,
+        engine: PaperTradingEngine,
+        account: PaperAccount,
+        quotes: dict[str, MarketQuote],
+        now: datetime,
+        reason: str,
+    ) -> list[str]:
+        if account.version == "v2.6" and account.positions:
+            return engine.execute_pair_close(
+                account=account,
+                quotes=quotes,
+                now=now,
+                reason=reason,
+                event_type="RISK_PROTECTION_CLOSE",
+            )
+        closed: list[str] = []
+        for symbol in list(account.positions):
+            quote = quotes.get(symbol)
+            if quote is None:
+                raise ValueError(f"missing executable quote for protected position {symbol}")
+            engine.execute_close(
+                account=account,
+                symbol=symbol,
+                quote=quote,
+                now=now,
+                reason=reason,
+                event_type="RISK_PROTECTION_CLOSE",
+            )
+            closed.append(symbol)
+        return closed
 
     @staticmethod
     def _eligible_quotes(
