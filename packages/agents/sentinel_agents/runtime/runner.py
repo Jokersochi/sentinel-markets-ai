@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sentinel_agents.lab import (
+    SPECS,
     Action,
     MarketFeatures,
     MarketQuote,
-    Regime,
     PaperTradingEngine,
-    SPECS,
+    Regime,
     StrategyDecision,
     StrategyRegistry,
 )

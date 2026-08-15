@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 from sentinel_agents.lab import (
+    SPECS,
     AssetClass,
     DataQualityPolicy,
     MarketQuote,
     PaperAccount,
-    SPECS,
 )
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (

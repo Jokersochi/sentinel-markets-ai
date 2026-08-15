@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 import pytest
-
 from app.api.v1.router import api_router
 from app.services.paper_stats import _build_strategy_status
 

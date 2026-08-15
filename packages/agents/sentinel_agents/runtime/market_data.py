@@ -6,8 +6,9 @@ from datetime import datetime, time
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from sentinel_agents.lab import AssetClass, MarketQuote
 from sentinel_data.providers import MarketQuote as ProviderQuote
+
+from sentinel_agents.lab import AssetClass, MarketQuote
 
 from .models import MarketDataBatch, MarketObservation, RuntimeInstrument
 
