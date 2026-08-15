@@ -23,6 +23,7 @@ class PaperBroker:
         now: datetime,
         max_spread_pct: float = 0.0015,
         pair_id: str | None = None,
+        entry_reason: str | None = None,
     ) -> Fill:
         if notional <= 0:
             raise ValueError("notional must be positive")
@@ -50,6 +51,7 @@ class PaperBroker:
             if side is Side.LONG
             else entry_price * (1.0 + stop_distance_pct)
         )
+        initial_risk_at_stop = abs(entry_price - stop_price) * quantity
         account.cash -= notional + fee
         account.fees += fee
         account.positions[quote.symbol] = Position(
@@ -62,6 +64,9 @@ class PaperBroker:
             opened_at=now,
             entry_fee=fee,
             pair_id=pair_id,
+            initial_stop_price=stop_price,
+            initial_risk_at_stop=initial_risk_at_stop,
+            entry_reason=entry_reason,
         )
         return Fill(
             version=account.version,
