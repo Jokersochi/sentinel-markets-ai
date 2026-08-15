@@ -144,6 +144,7 @@ jobs:
           cp "${PAPER_STATE_DIR}/paper.db" "${PUBLISH_DIR}/paper.db"
           cp "${PAPER_STATE_DIR}/summary.json" "${PUBLISH_DIR}/summary.json"
 
+          git reset --hard HEAD
           git config user.name "sentinel-paper-bot"
           git config user.email "sentinel-paper-bot@users.noreply.github.com"
           git switch --orphan paper-state-next
