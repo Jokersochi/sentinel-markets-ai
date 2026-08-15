@@ -3,90 +3,125 @@ name: Deploy
 on:
   push:
     branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-push:
-    name: Build and Push Docker Images
+  preflight:
+    name: Check Production Configuration
     runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Build and push API image
+      - name: Check required deployment secrets
+        id: check
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          PROD_API_URL: ${{ secrets.PROD_API_URL }}
         run: |
-          docker build -f apps/api/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-api:latest .
-          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-api:latest
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY PROD_API_URL; do
+            if [ -z "$(printenv "$name")" ]; then
+              missing="${missing}${name} "
+            fi
+          done
 
-      - name: Build and push Bot image
-        run: |
-          docker build -f apps/bot/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:latest .
-          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-bot:latest
+          if [ -n "$missing" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Production deployment is not configured. Missing secrets: $missing"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Build and push Web image
-        run: |
-          docker build -f apps/web/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-web:latest .
-          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-web:latest
+  deployment-not-configured:
+    name: Deployment Not Configured
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: ${{ needs.preflight.outputs.configured != 'true' }}
+    steps:
+      - run: echo "Code is merged and CI-tested; production deployment is skipped until SSH/API secrets are configured."
 
   request-approval:
     name: Request Production Approval
     runs-on: ubuntu-latest
-    needs: build-and-push
+    needs: preflight
+    if: ${{ needs.preflight.outputs.configured == 'true' }}
     environment:
       name: production
     steps:
       - name: Await manual approval
-        run: echo "Production deployment requires manual approval via GitHub Environments"
+        run: echo "Production deployment approved via GitHub Environments"
 
   deploy:
     name: Deploy to Production
     runs-on: ubuntu-latest
-    needs: request-approval
+    needs: [preflight, request-approval]
+    if: ${{ needs.preflight.outputs.configured == 'true' && needs.request-approval.result == 'success' }}
     steps:
-      - name: Deploy via SSH
+      - name: Build and deploy on production host
         uses: appleboy/ssh-action@v1.0.0
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_SHA
           script: |
+            set -eu
             cd /opt/sentinel-markets-ai
-            docker compose -f docker-compose.prod.yml pull
-            docker compose -f docker-compose.prod.yml up -d
+            git rev-parse HEAD > .deploy_previous_sha
+            git fetch origin main
+            git checkout main
+            git reset --hard "$DEPLOY_SHA"
+            docker compose -f docker-compose.prod.yml build --pull api bot web paper-worker
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
             docker compose -f docker-compose.prod.yml ps
 
   smoke-tests:
     name: Smoke Tests
     runs-on: ubuntu-latest
     needs: deploy
+    if: ${{ needs.deploy.result == 'success' }}
     steps:
-      - name: Check health endpoint
+      - name: Check API health and paper-only boundary
+        env:
+          PROD_API_URL: ${{ secrets.PROD_API_URL }}
         run: |
-          curl -f --retry 5 --retry-delay 10 --retry-max-time 60 \
-            https://${{ secrets.PROD_API_URL }}/health || exit 1
+          set -eu
+          curl -fsS --retry 5 --retry-delay 10 --retry-max-time 60 \
+            "https://${PROD_API_URL}/health"
+
+          paper_status="$(
+            curl -fsS --retry 5 --retry-delay 10 --retry-max-time 60 \
+              "https://${PROD_API_URL}/api/v1/paper/status"
+          )"
+          printf '%s' "$paper_status" | python -c \
+            'import json, sys; data=json.load(sys.stdin); assert data["mode"] == "paper"; assert data["real_orders_enabled"] is False'
 
   rollback:
-    name: Rollback on Failure
+    name: Rollback on Deployment Failure
     runs-on: ubuntu-latest
-    needs: smoke-tests
-    if: failure()
+    needs: [preflight, request-approval, deploy, smoke-tests]
+    if: ${{ always() && needs.preflight.outputs.configured == 'true' && needs.request-approval.result == 'success' && (needs.deploy.result == 'failure' || needs.smoke-tests.result == 'failure') }}
     steps:
-      - name: Rollback via SSH
+      - name: Roll back source and containers via SSH
         uses: appleboy/ssh-action@v1.0.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
+            set -eu
             cd /opt/sentinel-markets-ai
-            docker compose -f docker-compose.prod.yml down
-            docker compose -f docker-compose.prod.yml pull
-            docker tag ${{ secrets.DOCKER_USERNAME }}/sentinel-api:latest \
-              ${{ secrets.DOCKER_USERNAME }}/sentinel-api:rollback-$(date +%s)
-            docker compose -f docker-compose.prod.yml up -d
-            echo "Rollback completed"
+            test -s .deploy_previous_sha
+            previous_sha="$(cat .deploy_previous_sha)"
+            git reset --hard "$previous_sha"
+            docker compose -f docker-compose.prod.yml build api bot web paper-worker
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker compose -f docker-compose.prod.yml ps
+            echo "Rollback completed to $previous_sha"
