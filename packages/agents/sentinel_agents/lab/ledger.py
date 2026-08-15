@@ -3,10 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from .models import PaperAccount, Position, Side
 
@@ -91,7 +92,10 @@ class SQLiteLedger:
                     record_hash,
                 ),
             )
-            sequence = int(cursor.lastrowid)
+            lastrowid = cursor.lastrowid
+            if lastrowid is None:
+                raise RuntimeError("ledger insert did not return a sequence")
+            sequence = int(lastrowid)
         return LedgerRecord(
             sequence=sequence,
             timestamp=timestamp.isoformat(),
