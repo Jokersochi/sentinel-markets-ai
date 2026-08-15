@@ -30,7 +30,11 @@ def should_exit_position(
     version = account.version
 
     if version == "v2.6":
-        if pair_feature is None or pair_feature.correlation is None or pair_feature.pair_z_score is None:
+        if (
+            pair_feature is None
+            or pair_feature.correlation is None
+            or pair_feature.pair_z_score is None
+        ):
             return ExitDecision(False)
         if pair_feature.correlation < 0.60:
             return ExitDecision(True, "pair_relationship_broken")
