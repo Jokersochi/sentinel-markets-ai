@@ -132,6 +132,7 @@ class Position:
     initial_stop_price: float | None = None
     initial_risk_at_stop: float | None = None
     entry_reason: str | None = None
+    entry_regime: str | None = None
 
 
 @dataclass(slots=True)
