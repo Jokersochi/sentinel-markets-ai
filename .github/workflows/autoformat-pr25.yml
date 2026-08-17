@@ -1,0 +1,31 @@
+name: Autoformat PR25
+
+on:
+  push:
+    branches: ["agent/entitlements-authz"]
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: agent/entitlements-authz
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip uv
+      - run: uv sync --dev --no-install-project
+      - run: uv run ruff format apps/api/app/api/v1/subscription.py
+      - name: Commit formatting
+        run: |
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/api/app/api/v1/subscription.py
+          git commit -m "format: apply Ruff to subscription authz"
+          git push origin HEAD:agent/entitlements-authz
