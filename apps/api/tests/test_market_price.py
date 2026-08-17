@@ -3,9 +3,10 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from app.core.config import Settings
 from app.main import create_app
-from fastapi.testclient import TestClient
 
 
 class FakePriceResponse:
@@ -55,6 +56,21 @@ def test_price_endpoint_returns_provenance_and_freshness(
     observed_at = datetime.fromisoformat(body["observed_at"])
     stale_after = datetime.fromisoformat(body["stale_after"])
     assert stale_after > observed_at
+
+
+def test_price_endpoint_preserves_unknown_24h_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MissingChangeClient(FakeAsyncClient):
+        payload = {"bitcoin": {"usd": 67240.5}}
+
+    monkeypatch.setattr(httpx, "AsyncClient", MissingChangeClient)
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/price/BTC")
+
+    assert response.status_code == 200
+    assert response.json()["change_percent_24h"] is None
 
 
 def test_price_endpoint_rejects_unsupported_symbol() -> None:
