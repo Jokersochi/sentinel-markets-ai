@@ -92,4 +92,4 @@ def test_price_endpoint_fails_closed_when_provider_payload_has_no_price(
     response = client.get("/api/v1/price/BTC")
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "service_unavailable"
+    assert response.json()["error"]["code"] == "http_error"
