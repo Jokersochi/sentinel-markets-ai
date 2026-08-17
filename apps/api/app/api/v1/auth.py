@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import decode_token
 
-__all__ = ["router", "get_current_user", "get_current_subject"]
+__all__ = ["router", "get_current_user", "get_current_subject", "get_current_admin"]
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
@@ -43,6 +43,18 @@ async def get_current_subject(
             detail="Authenticated token has no valid subject",
         )
     return subject.strip()
+
+
+async def get_current_admin(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Require an authenticated token carrying the server-issued admin role."""
+    if user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required",
+        )
+    return user
 
 
 @router.get("/auth/me")

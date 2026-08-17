@@ -148,10 +148,14 @@ def test_method_not_allowed() -> None:
 
 
 def test_validation_error() -> None:
-    """Test that POST without required params returns 422."""
+    """Test that an authenticated admin POST without required params returns 422."""
     app = create_app(Settings(environment="test"))
     client = TestClient(app)
-    response = client.post("/api/v1/subscription")
+    token = create_access_token({"sub": "admin-test", "role": "admin"}, timedelta(minutes=5))
+    response = client.post(
+        "/api/v1/subscription",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert response.status_code == 422
     data = response.json()
     assert data["error"]["code"] == "validation_error"
@@ -168,10 +172,15 @@ def test_subscription_endpoint_not_found() -> None:
 
 
 def test_internal_server_error() -> None:
-    """Trigger an unhandled error and verify 500 error envelope."""
+    """Trigger an authenticated unhandled error and verify 500 error envelope."""
     app = create_app(Settings(environment="test"))
     client = TestClient(app, raise_server_exceptions=False)
-    response = client.post("/api/v1/subscription", params={"plan": "premium", "user_id": 1})
+    token = create_access_token({"sub": "admin-test", "role": "admin"}, timedelta(minutes=5))
+    response = client.post(
+        "/api/v1/subscription",
+        params={"plan": "premium", "user_id": 1},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert response.status_code == 500
     data = response.json()
     assert "error" in data
