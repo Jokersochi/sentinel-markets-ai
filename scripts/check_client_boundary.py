@@ -65,9 +65,7 @@ def _is_mobile_candidate(path: Path, root: Path) -> bool:
 
 def discover_mobile_files(root: Path) -> list[Path]:
     return sorted(
-        path
-        for path in root.rglob("*")
-        if path.is_file() and _is_mobile_candidate(path, root)
+        path for path in root.rglob("*") if path.is_file() and _is_mobile_candidate(path, root)
     )
 
 
