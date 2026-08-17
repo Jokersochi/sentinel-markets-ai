@@ -48,7 +48,10 @@ class DataFreshnessResponse(BaseSchema):
     """Response-level provenance metadata for financial analysis surfaces."""
 
     status: Literal["fixture", "current", "stale"] = Field(
-        description="Whether underlying data is a fixture, current observation, or stale observation"
+        description=(
+            "Whether underlying data is a fixture, current observation, "
+            "or stale observation"
+        )
     )
     generated_at: datetime = Field(description="UTC time when Sentinel assembled the response")
     observed_at: datetime | None = Field(
