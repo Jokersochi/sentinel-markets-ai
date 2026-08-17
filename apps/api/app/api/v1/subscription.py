@@ -3,6 +3,8 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_admin, get_current_subject
 from app.db.session import get_db
@@ -10,8 +12,6 @@ from app.models.subscription import Subscription
 from app.models.user import User
 from app.schemas.entitlements import EntitlementsResponse
 from app.services.entitlements import PAID_PLANS, EntitlementsService
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["subscription"])
 
