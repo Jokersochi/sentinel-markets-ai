@@ -63,11 +63,15 @@ class DataFreshnessResponse(BaseSchema):
         """Prevent fixture data from masquerading as timestamped market observations."""
         if self.status == "fixture":
             if self.observed_at is not None or self.stale_after is not None:
-                raise ValueError("fixture freshness cannot include observation/staleness timestamps")
+                raise ValueError(
+                    "fixture freshness cannot include observation/staleness timestamps"
+                )
             return self
 
         if self.observed_at is None or self.stale_after is None:
-            raise ValueError("current/stale freshness requires observation and staleness timestamps")
+            raise ValueError(
+                "current/stale freshness requires observation and staleness timestamps"
+            )
         if self.stale_after <= self.observed_at:
             raise ValueError("stale_after must be later than observed_at")
         return self
