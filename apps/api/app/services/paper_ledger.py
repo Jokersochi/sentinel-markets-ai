@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.paper_ledger import PaperLedgerEvent
+from app.models.paper_ledger import paper_ledger_events
 from app.schemas.paper import PaperLedgerEventResponse, PaperLedgerResponse
 
 
@@ -17,23 +17,23 @@ class PaperLedgerService:
         limit: int,
         before_sequence: int | None,
     ) -> PaperLedgerResponse:
-        statement = select(PaperLedgerEvent)
+        statement = select(paper_ledger_events)
         if before_sequence is not None:
-            statement = statement.where(PaperLedgerEvent.sequence < before_sequence)
-        statement = statement.order_by(PaperLedgerEvent.sequence.desc()).limit(limit + 1)
+            statement = statement.where(paper_ledger_events.c.sequence < before_sequence)
+        statement = statement.order_by(paper_ledger_events.c.sequence.desc()).limit(limit + 1)
 
-        rows = list((await session.scalars(statement)).all())
+        rows = list((await session.execute(statement)).mappings().all())
         has_more = len(rows) > limit
         visible = rows[:limit]
         events = [
             PaperLedgerEventResponse(
-                sequence=row.sequence,
-                timestamp=row.timestamp,
-                version=row.version,
-                event_type=row.event_type,
-                payload_json=row.payload_json,
-                previous_hash=row.previous_hash,
-                record_hash=row.record_hash,
+                sequence=int(row["sequence"]),
+                timestamp=str(row["timestamp"]),
+                version=str(row["version"]),
+                event_type=str(row["event_type"]),
+                payload_json=str(row["payload_json"]),
+                previous_hash=str(row["previous_hash"]),
+                record_hash=str(row["record_hash"]),
             )
             for row in visible
         ]
