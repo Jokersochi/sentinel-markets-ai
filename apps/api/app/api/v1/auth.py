@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import decode_token
 
-__all__ = ["router", "get_current_user"]
+__all__ = ["router", "get_current_user", "get_current_subject"]
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
@@ -30,6 +30,19 @@ async def get_current_user(
             detail="Invalid or expired token",
         )
     return payload
+
+
+async def get_current_subject(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> str:
+    """Return the verified non-empty JWT subject used for resource ownership."""
+    subject = user.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated token has no valid subject",
+        )
+    return subject.strip()
 
 
 @router.get("/auth/me")
