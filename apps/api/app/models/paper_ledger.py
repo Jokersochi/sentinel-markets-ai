@@ -1,20 +1,17 @@
-"""Read-only ORM mapping for the canonical paper ledger event table."""
+"""Exact SQLAlchemy table mapping for canonical paper-ledger events."""
 
-from sqlalchemy import Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Column, Integer, String, Table, Text
 
 from app.db.base import Base
 
-
-class PaperLedgerEvent(Base):
-    """Append-only paper ledger event persisted by the strategy runtime."""
-
-    __tablename__ = "paper_ledger_events"
-
-    sequence: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    timestamp: Mapped[str] = mapped_column(String(64), nullable=False)
-    version: Mapped[str] = mapped_column(String(32), nullable=False)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
-    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    record_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+paper_ledger_events = Table(
+    "paper_ledger_events",
+    Base.metadata,
+    Column("sequence", Integer, primary_key=True, autoincrement=True),
+    Column("timestamp", String(64), nullable=False),
+    Column("version", String(32), nullable=False),
+    Column("event_type", String(64), nullable=False),
+    Column("payload_json", Text, nullable=False),
+    Column("previous_hash", String(64), nullable=False),
+    Column("record_hash", String(64), nullable=False, unique=True),
+)
