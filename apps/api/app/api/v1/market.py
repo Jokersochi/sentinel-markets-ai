@@ -55,11 +55,12 @@ async def get_price(symbol: str) -> PriceResponse:
         if "usd" not in coin_data:
             raise RuntimeError("Provider response missing USD price")
 
+        raw_change = coin_data.get("usd_24h_change")
         observed_at = datetime.now(UTC)
         return PriceResponse(
             symbol=normalized_symbol,
             price=float(coin_data["usd"]),
-            change_percent_24h=float(coin_data.get("usd_24h_change", 0.0)),
+            change_percent_24h=float(raw_change) if raw_change is not None else None,
             source="coingecko",
             observed_at=observed_at,
             stale_after=observed_at + timedelta(seconds=PRICE_FRESHNESS_SECONDS),
