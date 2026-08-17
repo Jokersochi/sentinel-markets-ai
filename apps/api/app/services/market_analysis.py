@@ -1,8 +1,11 @@
 """Demo market analysis service."""
 
+from datetime import UTC, datetime
+
 from app.schemas.market import (
     AnalyzeResponse,
     BriefResponse,
+    DataFreshnessResponse,
     MacroSnapshotResponse,
     NewsItemResponse,
     QuoteResponse,
@@ -36,6 +39,7 @@ class MarketAnalysisService:
 
         return BriefResponse(
             mode="demo",
+            freshness=_fixture_freshness(),
             summary=(
                 "Demo market brief: risk appetite is mixed, macro conditions remain important, "
                 "and users should verify all scenarios before acting."
@@ -55,6 +59,7 @@ class MarketAnalysisService:
 
         return AnalyzeResponse(
             mode="demo",
+            freshness=_fixture_freshness(),
             symbol=quote.symbol,
             quote=_quote_response(quote),
             stance=stance,
@@ -67,6 +72,16 @@ class MarketAnalysisService:
             ],
             disclaimer=ANALYTICS_DISCLAIMER,
         )
+
+
+def _fixture_freshness() -> DataFreshnessResponse:
+    """Describe static demo data without implying a current market observation."""
+    return DataFreshnessResponse(
+        status="fixture",
+        generated_at=datetime.now(UTC),
+        observed_at=None,
+        stale_after=None,
+    )
 
 
 def _quote_response(quote: MarketQuote) -> QuoteResponse:
