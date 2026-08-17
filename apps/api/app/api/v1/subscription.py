@@ -61,9 +61,7 @@ async def get_subscription(
 ) -> dict[str, Any]:
     """Return a user's latest subscription to an administrator."""
     subscription = await db.scalar(
-        select(Subscription)
-        .where(Subscription.user_id == user_id)
-        .order_by(Subscription.id.desc())
+        select(Subscription).where(Subscription.user_id == user_id).order_by(Subscription.id.desc())
     )
     if subscription is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
