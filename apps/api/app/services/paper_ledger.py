@@ -1,10 +1,9 @@
 """Read-only access to canonical append-only paper-ledger evidence."""
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.models.paper_ledger import paper_ledger_events
 from app.schemas.paper import PaperLedgerEventResponse, PaperLedgerResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class PaperLedgerService:
