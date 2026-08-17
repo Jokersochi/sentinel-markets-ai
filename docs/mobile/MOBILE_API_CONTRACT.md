@@ -6,7 +6,7 @@ Issue: #3
 
 ## Contract goal
 
-The mobile application is an untrusted presentation client. The Sentinel server is the only authority for market data, analysis, paper performance, ledger history, audit evidence, and entitlements.
+The mobile application is an untrusted presentation client. The Sentinel server is the only authority for market data, analysis, paper performance, watchlists, ledger history, audit evidence, and entitlements.
 
 A `PLANNED` endpoint below is a contract target, not evidence that the backend feature already exists.
 
@@ -25,7 +25,7 @@ A `PLANNED` endpoint below is a contract target, not evidence that the backend f
 
 - call Gemini/OpenAI/CoinGecko/Finnhub/TwelveData/exchanges or another privileged market/AI provider directly;
 - contain provider keys;
-- synthesize a missing price, price change, analysis, signal, PnL, ROI, win rate, target, stop, audit event, or entitlement;
+- synthesize a missing price, price change, analysis, signal, PnL, ROI, win rate, target, stop, audit event, watchlist ownership, or entitlement;
 - reinterpret analytical stance into BUY/SELL advice;
 - calculate canonical portfolio or strategy performance from partial local state;
 - claim `live`, `real-time`, `verified`, or `audited` unless the server response explicitly supplies that status/provenance.
@@ -37,6 +37,7 @@ A `PLANNED` endpoint below is a contract target, not evidence that the backend f
 - Root aliases currently exposed by the server are compatibility routes, not the mobile contract.
 - The production base URL must point to a Sentinel-controlled API origin.
 - `Authorization: Bearer <session-token>` is required for user-specific endpoints and is the target policy for production analytical endpoints.
+- User-owned resources use the verified non-empty JWT `sub` as the ownership key; clients never send a `user_id` to select ownership.
 - Correlation IDs should be preserved from response headers for support/debugging.
 - Production logging must never record Authorization headers, cookies, provider credentials, private account bodies, or payment data.
 
@@ -58,14 +59,7 @@ Missing provenance is a product limitation that must be visible; it is never rep
 
 Status: `AVAILABLE / HARDENING REQUIRED`
 
-Current response includes:
-
-- `mode`;
-- `summary`;
-- `macro` with DXY, US10Y, VIX and `source`;
-- `headlines[]` with title/source/url;
-- `watchlist[]` with symbol/price/source/change;
-- `disclaimer`.
+Current response includes `mode`, summary, macro context, headlines, watchlist quotes, and a disclaimer.
 
 Mobile rules:
 
@@ -84,16 +78,7 @@ Remaining production hardening:
 
 Status: `AVAILABLE / HARDENING REQUIRED`
 
-Current response includes:
-
-- `mode`;
-- `symbol`;
-- `quote` with symbol/price/source/change;
-- `stance` (`constructive`, `neutral`, `cautious`);
-- `risk_score`;
-- `confidence`;
-- `factors[]`;
-- `disclaimer`.
+Current response includes `mode`, symbol, quote, analytical stance, risk score, confidence, factors, and disclaimer.
 
 Mobile rules:
 
@@ -123,7 +108,7 @@ Typed response:
 
 Current semantics:
 
-- supported symbol map is currently limited to BTC, ETH and SOL;
+- supported price symbol map is currently limited to BTC, ETH and SOL;
 - missing USD price fails closed with HTTP 503;
 - missing 24-hour change remains unknown (`null`) rather than being fabricated as `0.0`;
 - provider failure is HTTP 503;
@@ -133,7 +118,7 @@ Remaining production hardening:
 
 - production mobile authentication policy;
 - explicit rate-limit policy;
-- broader asset/provider coverage through the canonical server data layer rather than through client-side providers.
+- broader asset/provider coverage through the canonical server data layer rather than client providers.
 
 ### GET `/api/v1/paper/status`
 
@@ -141,12 +126,7 @@ Status: `AVAILABLE`
 
 Purpose: server-authoritative paper strategy summary and ROI status.
 
-Response includes:
-
-- `mode = "paper"`;
-- `real_orders_enabled = false`;
-- latest run start/finish/status/universe/tradable quotes/errors;
-- strategies with version, updated time, cash, equity, realized PnL, fees, open positions, return %, and drawdown %.
+Response includes `mode = "paper"`, `real_orders_enabled = false`, latest-run state, and per-strategy cash/equity/PnL/fees/open positions/return/drawdown.
 
 Mobile rules:
 
@@ -160,22 +140,18 @@ Mobile rules:
 
 Status: `AVAILABLE`
 
-Purpose: validate bearer session and return server user identity/role.
+Purpose: validate bearer session and return server token identity/role.
 
 Mobile rules:
 
 - use server validation to establish authenticated UI state;
 - do not derive subscription/premium rights from persisted local booleans.
 
-## Required endpoints — not implemented yet
+### GET `/api/v1/watchlist`
 
-### Watchlist
+Status: `AVAILABLE / AUTHENTICATED`
 
-#### GET `/api/v1/watchlist`
-
-Status: `PLANNED`
-
-Target response:
+Returns only assets owned by the verified JWT subject:
 
 ```json
 {
@@ -190,24 +166,28 @@ Target response:
 }
 ```
 
-#### PUT `/api/v1/watchlist/{symbol}`
+Ownership rules:
 
-Status: `PLANNED`
+- bearer authentication is mandatory;
+- token must contain a non-empty string `sub`;
+- ownership is derived from that verified subject, never from a client-supplied user id;
+- a subject can never list another subject's items.
 
-Idempotently add a normalized supported asset for the authenticated user.
+### PUT `/api/v1/watchlist/{symbol}`
 
-#### DELETE `/api/v1/watchlist/{symbol}`
+Status: `AVAILABLE / AUTHENTICATED`
 
-Status: `PLANNED`
+Idempotently saves a normalized supported asset for the current subject. Repeating the same symbol does not create duplicates.
 
-Remove the symbol for the authenticated user.
+Current watchlist universe follows the canonical MVP analysis set: BTC, ETH, SOL, SPY, QQQ, NVDA, AAPL, XAU/USD, WTI, and EUR/USD.
 
-Requirements:
+### DELETE `/api/v1/watchlist/{symbol}`
 
-- bearer authentication;
-- server-side ownership;
-- asset normalization/validation;
-- no local default list presented as the user's saved state.
+Status: `AVAILABLE / AUTHENTICATED`
+
+Idempotently removes only the current subject's matching item. A delete issued by one subject cannot remove another subject's item.
+
+## Required endpoints — not implemented yet
 
 ### Analysis history
 
@@ -218,12 +198,12 @@ Status: `PLANNED`
 Target fields per row:
 
 - immutable server `id`;
-- `symbol`;
-- `created_at` / observation time;
-- `mode`;
-- `stance`;
-- `risk_score`;
-- `confidence`;
+- symbol;
+- creation/observation time;
+- mode;
+- stance;
+- risk score;
+- confidence;
 - provenance/source reference;
 - disclaimer version.
 
@@ -235,21 +215,7 @@ The client may cache rows but may not create canonical history rows.
 
 Status: `PLANNED`
 
-Target row fields:
-
-- immutable `trade_id`;
-- `strategy_version`;
-- `symbol`;
-- `side` only when it represents an executed paper-strategy action rather than advice;
-- `opened_at` / `closed_at`;
-- entry/exit price;
-- initial risk;
-- realized PnL;
-- R multiple;
-- fees;
-- exit reason;
-- `mode = "paper"`;
-- run/provenance id.
+Target row fields include immutable trade id, strategy version, symbol, executed paper side where applicable, open/close time, entry/exit price, initial risk, realized PnL, R multiple, fees, exit reason, paper mode, and run/provenance id.
 
 No row may be manufactured for visual fullness.
 
@@ -259,16 +225,7 @@ No row may be manufactured for visual fullness.
 
 Status: `PLANNED`
 
-Target event fields:
-
-- `event_id`;
-- `occurred_at`;
-- `event_type`;
-- subject type/id;
-- `mode`;
-- summary;
-- immutable evidence/reference metadata;
-- optional correlation/run id.
+Target event fields include event id/time/type, subject type/id, mode, summary, immutable evidence/reference metadata, and optional correlation/run id.
 
 Failed, voided, blocked and rejected events remain visible when relevant to auditability.
 
@@ -300,15 +257,11 @@ For every financial surface, errors fail closed. An error cannot trigger a demo 
 
 ## Offline/cache behavior
 
-Offline support is display-only. A cached financial record must retain:
-
-- server identity where applicable;
-- source/provider label;
-- server observation timestamp;
-- mode;
-- freshness/expiry state.
+Offline support is display-only. A cached financial record must retain server identity where applicable, source/provider label, server observation timestamp, mode, and freshness/expiry state.
 
 Expired data may be shown only with an obvious STALE/OFFLINE treatment when product policy permits it. Stale data must never silently appear current.
+
+A cached watchlist is never authoritative for ownership: it may render offline as a cache, but add/delete reconciliation must go through the authenticated server API.
 
 ## Security requirements
 
@@ -337,7 +290,7 @@ Expired data may be shown only with an obvious STALE/OFFLINE treatment when prod
 - [x] Add typed source/observation/freshness schema to `/price/{symbol}`.
 - [x] Preserve missing price change as unknown instead of fabricating zero.
 - [ ] Add response-level freshness metadata to brief/analysis.
-- [ ] Implement authenticated watchlist persistence.
+- [x] Implement authenticated watchlist persistence with per-subject isolation.
 - [ ] Implement read-only paper ledger.
 - [ ] Implement audit event feed.
 - [ ] Implement/normalize entitlements endpoint.
@@ -347,7 +300,7 @@ Expired data may be shown only with an obvious STALE/OFFLINE treatment when prod
 
 Blocked until the Gate 2 endpoints required by the first migrated screens are merged.
 
-The first Android network milestone should bind only to auth, brief, analysis, price and paper status. Watchlist/ledger/audit surfaces remain disabled or explicit placeholders until their server endpoints exist.
+The first Android network milestone may bind auth, brief, analysis, price, paper status, and watchlist. Ledger/audit/entitlement surfaces remain disabled or explicit placeholders until their canonical endpoints exist.
 
 ## Acceptance tests for the eventual Android client
 
@@ -355,8 +308,9 @@ The first Android network milestone should bind only to auth, brief, analysis, p
 2. Return HTTP 503 for price: render unavailable, not a fallback value.
 3. Omit provider 24h change: render unknown, not 0%.
 4. Expire auth: return to authenticated-required state; never use a local premium flag.
-5. Return an empty ledger: render an honest empty state.
-6. Return paper status with `real_orders_enabled=false`: no UI control can override it.
-7. Scan APK/source: no provider API key or privileged provider hostname.
-8. Production logging: no request/response bodies or Authorization values.
-9. Advance cached quote beyond freshness: mark it stale or hide it according to policy.
+5. Use two authenticated subjects: neither may read or delete the other's watchlist.
+6. Return an empty ledger: render an honest empty state.
+7. Return paper status with `real_orders_enabled=false`: no UI control can override it.
+8. Scan APK/source: no provider API key or privileged provider hostname.
+9. Production logging: no request/response bodies or Authorization values.
+10. Advance cached quote beyond freshness: mark it stale or hide it according to policy.
