@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.base import BaseSchema
 
@@ -57,6 +57,20 @@ class DataFreshnessResponse(BaseSchema):
     stale_after: datetime | None = Field(
         description="UTC time current data becomes stale, or null when freshness is not applicable"
     )
+
+    @model_validator(mode="after")
+    def validate_freshness_semantics(self) -> Self:
+        """Prevent fixture data from masquerading as timestamped market observations."""
+        if self.status == "fixture":
+            if self.observed_at is not None or self.stale_after is not None:
+                raise ValueError("fixture freshness cannot include observation/staleness timestamps")
+            return self
+
+        if self.observed_at is None or self.stale_after is None:
+            raise ValueError("current/stale freshness requires observation and staleness timestamps")
+        if self.stale_after <= self.observed_at:
+            raise ValueError("stale_after must be later than observed_at")
+        return self
 
 
 class NewsItemResponse(BaseSchema):
