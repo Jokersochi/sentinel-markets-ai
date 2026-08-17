@@ -19,7 +19,7 @@ The old `Jokersochi/Sentinel-Markets-AI-` repository is a visual reference only.
 
 ## Build
 
-The CI baseline uses JDK 17, Gradle 9.3.1, Android Gradle Plugin 9.1.1, API 37 compile SDK, and the Compose BOM declared in `app/build.gradle.kts`.
+The CI baseline uses JDK 17, Gradle 9.3.1, Android Gradle Plugin 9.1.1, API 36 compile/target SDK, and the Compose BOM declared in `app/build.gradle.kts`.
 
 From this directory, with the matching Gradle and Android SDK installed:
 
