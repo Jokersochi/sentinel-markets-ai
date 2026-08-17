@@ -51,46 +51,73 @@ A trusted financial DTO must expose enough metadata to answer:
 - when it becomes stale;
 - which server record/run identifies it when auditability matters.
 
+Brief and analysis responses expose a `freshness` object with:
+
+- `status`: `fixture`, `current`, or `stale`;
+- `generated_at`: when Sentinel assembled the response;
+- `observed_at`: when underlying market data was actually observed;
+- `stale_after`: when a current observation becomes stale.
+
+Static demo fixtures MUST use `status=fixture`, while `observed_at` and `stale_after` MUST be `null`. A current server timestamp must never be attached to fixture data in a way that makes the fixture look like a live observation. Schema validation rejects fixture metadata that claims observation/staleness timestamps.
+
 Missing provenance is a product limitation that must be visible; it is never replaced by a plausible local fallback.
 
 ## Existing endpoints
 
 ### GET `/api/v1/brief`
 
-Status: `AVAILABLE / HARDENING REQUIRED`
+Status: `AVAILABLE / FIXTURE-LABELLED / HARDENING REQUIRED`
 
-Current response includes `mode`, summary, macro context, headlines, watchlist quotes, and a disclaimer.
+Current response includes `mode`, `freshness`, summary, macro context, headlines, watchlist quotes, and a disclaimer.
+
+Current demo semantics:
+
+- `mode=demo`;
+- `freshness.status=fixture`;
+- `freshness.generated_at` records response assembly time only;
+- `freshness.observed_at=null`;
+- `freshness.stale_after=null`;
+- nested demo sources remain labelled `mock`.
 
 Mobile rules:
 
-- display demo/paper mode prominently;
+- display demo/fixture mode prominently;
+- never present `generated_at` as the market-data observation time;
 - preserve the server risk disclaimer;
 - do not infer individual asset recommendations;
 - no local fallback brief.
 
 Remaining production hardening:
 
-- response-level observation/freshness metadata;
 - authenticated production-mobile policy;
-- provider-backed content for any surface labelled current.
+- provider-backed content and real observation/freshness timestamps for any surface labelled current.
 
 ### GET `/api/v1/analyze/{symbol}`
 
-Status: `AVAILABLE / HARDENING REQUIRED`
+Status: `AVAILABLE / FIXTURE-LABELLED / HARDENING REQUIRED`
 
-Current response includes `mode`, symbol, quote, analytical stance, risk score, confidence, factors, and disclaimer.
+Current response includes `mode`, `freshness`, symbol, quote, analytical stance, risk score, confidence, factors, and disclaimer.
+
+Current demo semantics:
+
+- `mode=demo`;
+- `freshness.status=fixture`;
+- `freshness.generated_at` records response assembly time only;
+- `freshness.observed_at=null`;
+- `freshness.stale_after=null`;
+- quote source remains `mock`.
 
 Mobile rules:
 
 - stance is analytical context, not a trade directive;
 - never transform stance to BUY/SELL;
 - never derive target/stop locally;
+- never present fixture data as current because the response has a recent `generated_at`;
 - never replace 404/503 or missing data with prototype fallback content.
 
 Remaining production hardening:
 
-- response-level observation/freshness metadata;
-- explicit provenance for factors dependent on current data;
+- provider-backed factors with explicit current-data provenance;
 - authenticated production-mobile policy.
 
 ### GET `/api/v1/price/{symbol}`
@@ -259,6 +286,8 @@ For every financial surface, errors fail closed. An error cannot trigger a demo 
 
 Offline support is display-only. A cached financial record must retain server identity where applicable, source/provider label, server observation timestamp, mode, and freshness/expiry state.
 
+Fixture responses may be cached only as explicitly labelled demo content. A recent `generated_at` does not make a fixture current.
+
 Expired data may be shown only with an obvious STALE/OFFLINE treatment when product policy permits it. Stale data must never silently appear current.
 
 A cached watchlist is never authoritative for ownership: it may render offline as a cache, but add/delete reconciliation must go through the authenticated server API.
@@ -289,7 +318,7 @@ A cached watchlist is never authoritative for ownership: it may render offline a
 
 - [x] Add typed source/observation/freshness schema to `/price/{symbol}`.
 - [x] Preserve missing price change as unknown instead of fabricating zero.
-- [ ] Add response-level freshness metadata to brief/analysis.
+- [x] Add response-level freshness metadata to brief/analysis without mislabelling fixtures as current data.
 - [x] Implement authenticated watchlist persistence with per-subject isolation.
 - [ ] Implement read-only paper ledger.
 - [ ] Implement audit event feed.
@@ -307,10 +336,11 @@ The first Android network milestone may bind auth, brief, analysis, price, paper
 1. Remove network access: no new analysis, price or ROI is generated locally.
 2. Return HTTP 503 for price: render unavailable, not a fallback value.
 3. Omit provider 24h change: render unknown, not 0%.
-4. Expire auth: return to authenticated-required state; never use a local premium flag.
-5. Use two authenticated subjects: neither may read or delete the other's watchlist.
-6. Return an empty ledger: render an honest empty state.
-7. Return paper status with `real_orders_enabled=false`: no UI control can override it.
-8. Scan APK/source: no provider API key or privileged provider hostname.
-9. Production logging: no request/response bodies or Authorization values.
-10. Advance cached quote beyond freshness: mark it stale or hide it according to policy.
+4. Return demo brief/analysis: render `fixture` prominently; do not treat `generated_at` as a market observation.
+5. Expire auth: return to authenticated-required state; never use a local premium flag.
+6. Use two authenticated subjects: neither may read or delete the other's watchlist.
+7. Return an empty ledger: render an honest empty state.
+8. Return paper status with `real_orders_enabled=false`: no UI control can override it.
+9. Scan APK/source: no provider API key or privileged provider hostname.
+10. Production logging: no request/response bodies or Authorization values.
+11. Advance cached current quote beyond freshness: mark it stale or hide it according to policy.
