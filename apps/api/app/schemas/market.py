@@ -32,9 +32,13 @@ class PriceResponse(BaseSchema):
 
     symbol: str = Field(description="Normalized ticker symbol")
     price: float = Field(description="Observed price in USD")
-    change_percent_24h: float = Field(description="24-hour price change percentage")
+    change_percent_24h: float | None = Field(
+        description="24-hour price change percentage, or null when unavailable"
+    )
     source: str = Field(description="Underlying market-data source identifier")
-    observed_at: datetime = Field(description="UTC time when Sentinel observed the provider response")
+    observed_at: datetime = Field(
+        description="UTC time when Sentinel observed the provider response"
+    )
     stale_after: datetime = Field(description="UTC time after which the observation is stale")
 
 
