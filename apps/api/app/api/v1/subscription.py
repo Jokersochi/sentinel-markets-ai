@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.v1.auth import get_current_admin, get_current_subject
 from app.db.session import get_db
@@ -77,12 +77,12 @@ async def get_subscription(
 @router.put("/subscription/{subscription_id}")
 async def update_subscription(
     subscription_id: int,
-    status_value: str,
+    status: str,
     db: DatabaseSession,
     _admin: AdminUser,
 ) -> dict[str, Any]:
     """Update subscription status as an administrator."""
-    normalized_status = status_value.strip().lower()
+    normalized_status = status.strip().lower()
     if normalized_status not in ALLOWED_STATUSES:
         raise HTTPException(status_code=400, detail="Unsupported subscription status")
 
