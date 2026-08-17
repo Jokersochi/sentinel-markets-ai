@@ -1,6 +1,6 @@
 """Read-only paper Trust Ledger API tests."""
 
-from app.models.paper_ledger import PaperLedgerEvent
+from app.models.paper_ledger import paper_ledger_events
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,33 +9,34 @@ async def seed_ledger(db_session: AsyncSession) -> None:
     first_hash = "a" * 64
     second_hash = "b" * 64
     third_hash = "c" * 64
-    db_session.add_all(
+    await db_session.execute(
+        paper_ledger_events.insert(),
         [
-            PaperLedgerEvent(
-                timestamp="2026-08-17T06:00:00+00:00",
-                version="v2.8",
-                event_type="OPEN",
-                payload_json='{"price":100.0,"symbol":"BTC"}',
-                previous_hash="GENESIS",
-                record_hash=first_hash,
-            ),
-            PaperLedgerEvent(
-                timestamp="2026-08-17T06:10:00+00:00",
-                version="v2.8",
-                event_type="STOP_TIGHTENED",
-                payload_json='{"new_stop":99.0,"symbol":"BTC"}',
-                previous_hash=first_hash,
-                record_hash=second_hash,
-            ),
-            PaperLedgerEvent(
-                timestamp="2026-08-17T06:20:00+00:00",
-                version="v2.8",
-                event_type="STOP_CLOSE",
-                payload_json='{"realized_pnl":1.5,"symbol":"BTC"}',
-                previous_hash=second_hash,
-                record_hash=third_hash,
-            ),
-        ]
+            {
+                "timestamp": "2026-08-17T06:00:00+00:00",
+                "version": "v2.8",
+                "event_type": "OPEN",
+                "payload_json": '{"price":100.0,"symbol":"BTC"}',
+                "previous_hash": "GENESIS",
+                "record_hash": first_hash,
+            },
+            {
+                "timestamp": "2026-08-17T06:10:00+00:00",
+                "version": "v2.8",
+                "event_type": "STOP_TIGHTENED",
+                "payload_json": '{"new_stop":99.0,"symbol":"BTC"}',
+                "previous_hash": first_hash,
+                "record_hash": second_hash,
+            },
+            {
+                "timestamp": "2026-08-17T06:20:00+00:00",
+                "version": "v2.8",
+                "event_type": "STOP_CLOSE",
+                "payload_json": '{"realized_pnl":1.5,"symbol":"BTC"}',
+                "previous_hash": second_hash,
+                "record_hash": third_hash,
+            },
+        ],
     )
     await db_session.flush()
 
