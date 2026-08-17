@@ -1,6 +1,7 @@
 """Authenticated server-side watchlist endpoints."""
 
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, select
@@ -12,6 +13,9 @@ from app.models.watchlist import WatchlistItem
 from app.schemas.watchlist import WatchlistItemResponse, WatchlistResponse
 
 router = APIRouter(tags=["watchlist"])
+
+OwnerSubject = Annotated[str, Depends(get_current_subject)]
+DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
 
 ASSET_TYPE_BY_SYMBOL: dict[str, str] = {
     "BTC": "crypto",
@@ -47,8 +51,8 @@ def to_response(item: WatchlistItem) -> WatchlistItemResponse:
 
 @router.get("/watchlist", response_model=WatchlistResponse)
 async def get_watchlist(
-    owner_subject: str = Depends(get_current_subject),
-    db: AsyncSession = Depends(get_db),
+    owner_subject: OwnerSubject,
+    db: DatabaseSession,
 ) -> WatchlistResponse:
     """Return only the authenticated subject's saved assets."""
     result = await db.execute(
@@ -66,8 +70,8 @@ async def get_watchlist(
 @router.put("/watchlist/{symbol:path}", response_model=WatchlistItemResponse)
 async def add_watchlist_item(
     symbol: str,
-    owner_subject: str = Depends(get_current_subject),
-    db: AsyncSession = Depends(get_db),
+    owner_subject: OwnerSubject,
+    db: DatabaseSession,
 ) -> WatchlistItemResponse:
     """Idempotently save a supported asset for the authenticated subject."""
     normalized, asset_type = normalize_watchlist_symbol(symbol)
@@ -94,8 +98,8 @@ async def add_watchlist_item(
 @router.delete("/watchlist/{symbol:path}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_watchlist_item(
     symbol: str,
-    owner_subject: str = Depends(get_current_subject),
-    db: AsyncSession = Depends(get_db),
+    owner_subject: OwnerSubject,
+    db: DatabaseSession,
 ) -> Response:
     """Idempotently remove an asset owned by the authenticated subject."""
     normalized, _ = normalize_watchlist_symbol(symbol)
