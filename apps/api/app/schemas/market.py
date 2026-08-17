@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
@@ -11,6 +12,7 @@ from app.schemas.base import BaseSchema
 __all__ = [
     "QuoteResponse",
     "PriceResponse",
+    "DataFreshnessResponse",
     "NewsItemResponse",
     "MacroSnapshotResponse",
     "BriefResponse",
@@ -42,6 +44,21 @@ class PriceResponse(BaseSchema):
     stale_after: datetime = Field(description="UTC time after which the observation is stale")
 
 
+class DataFreshnessResponse(BaseSchema):
+    """Response-level provenance metadata for financial analysis surfaces."""
+
+    status: Literal["fixture", "current", "stale"] = Field(
+        description="Whether underlying data is a fixture, current observation, or stale observation"
+    )
+    generated_at: datetime = Field(description="UTC time when Sentinel assembled the response")
+    observed_at: datetime | None = Field(
+        description="UTC time underlying market data was observed, or null for static fixtures"
+    )
+    stale_after: datetime | None = Field(
+        description="UTC time current data becomes stale, or null when freshness is not applicable"
+    )
+
+
 class NewsItemResponse(BaseSchema):
     """Market news item API response."""
 
@@ -63,6 +80,7 @@ class BriefResponse(BaseSchema):
     """Daily market brief API response."""
 
     mode: str = Field(description="Operation mode: demo or live")
+    freshness: DataFreshnessResponse = Field(description="Response data provenance/freshness")
     summary: str = Field(description="Brief market summary")
     macro: MacroSnapshotResponse = Field(description="Macro indicators snapshot")
     headlines: list[NewsItemResponse] = Field(description="Top market headlines")
@@ -74,6 +92,7 @@ class AnalyzeResponse(BaseSchema):
     """Single-symbol analysis API response."""
 
     mode: str = Field(description="Operation mode: demo or live")
+    freshness: DataFreshnessResponse = Field(description="Response data provenance/freshness")
     symbol: str = Field(description="Analyzed ticker symbol")
     quote: QuoteResponse = Field(description="Current quote data")
     stance: str = Field(description="Analyst stance: constructive, neutral, or cautious")
