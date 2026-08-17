@@ -43,6 +43,7 @@ package = false
 addopts = "-q"
 asyncio_mode = "auto"
 pythonpath = [
+  ".",
   "apps/api",
   "apps/bot",
   "packages/agents",
