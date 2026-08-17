@@ -1,0 +1,44 @@
+name: Autoformat PR20
+
+on:
+  push:
+    branches: ["agent/canonical-architecture-mobile-boundary"]
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: agent/canonical-architecture-mobile-boundary
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install --upgrade pip uv
+
+      - name: Install dependencies
+        run: uv sync --dev --no-install-project
+
+      - name: Apply canonical Ruff formatting
+        run: uv run ruff format apps/api/tests/test_client_boundary.py scripts/check_client_boundary.py
+
+      - name: Commit formatting if needed
+        run: |
+          if git diff --quiet; then
+            echo "No formatting changes required."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/api/tests/test_client_boundary.py scripts/check_client_boundary.py
+          git commit -m "ci: apply Ruff formatting to client boundary"
+          git push origin HEAD:agent/canonical-architecture-mobile-boundary
