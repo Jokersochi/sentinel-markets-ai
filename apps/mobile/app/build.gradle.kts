@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "ai.sentinelmarkets.mobile"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ai.sentinelmarkets.mobile"
