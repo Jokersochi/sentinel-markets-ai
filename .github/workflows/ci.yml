@@ -62,7 +62,12 @@ jobs:
           cache-provider: basic
 
       - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
 
       - name: Test and assemble clean mobile shell
         run: gradle -p apps/mobile :app:testDebugUnitTest :app:assembleDebug --stacktrace
