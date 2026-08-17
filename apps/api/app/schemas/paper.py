@@ -31,3 +31,25 @@ class PaperStatusResponse(BaseModel):
     real_orders_enabled: bool = False
     latest_run: PaperRunStatus | None = None
     strategies: list[PaperStrategyStatus] = Field(default_factory=list)
+
+
+class PaperLedgerEventResponse(BaseModel):
+    """One immutable event from the append-only paper ledger."""
+
+    sequence: int
+    timestamp: str
+    version: str
+    event_type: str
+    payload_json: str
+    previous_hash: str
+    record_hash: str
+
+
+class PaperLedgerResponse(BaseModel):
+    """Read-only page of canonical paper-ledger evidence."""
+
+    mode: str = "paper"
+    real_orders_enabled: bool = False
+    events: list[PaperLedgerEventResponse] = Field(default_factory=list)
+    has_more: bool = False
+    next_before_sequence: int | None = None
