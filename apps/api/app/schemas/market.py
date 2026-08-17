@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import Field
 
 from app.schemas.base import BaseSchema
 
 __all__ = [
     "QuoteResponse",
+    "PriceResponse",
     "NewsItemResponse",
     "MacroSnapshotResponse",
     "BriefResponse",
@@ -22,6 +25,21 @@ class QuoteResponse(BaseSchema):
     price: float = Field(description="Current price in USD")
     source: str = Field(description="Data source identifier")
     change_percent_24h: float = Field(description="24-hour price change percentage")
+
+
+class PriceResponse(BaseSchema):
+    """Timestamped current-price response safe for freshness-aware clients."""
+
+    symbol: str = Field(description="Normalized ticker symbol")
+    price: float = Field(description="Observed price in USD")
+    change_percent_24h: float | None = Field(
+        description="24-hour price change percentage, or null when unavailable"
+    )
+    source: str = Field(description="Underlying market-data source identifier")
+    observed_at: datetime = Field(
+        description="UTC time when Sentinel observed the provider response"
+    )
+    stale_after: datetime = Field(description="UTC time after which the observation is stale")
 
 
 class NewsItemResponse(BaseSchema):
