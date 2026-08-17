@@ -88,9 +88,9 @@ npm run dev
 ### Market Data
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/brief` | Market brief with macro context |
-| GET | `/api/v1/analyze/{symbol}` | AI analysis for a symbol |
-| GET | `/api/v1/price/{symbol}` | Real-time price quote |
+| GET | `/api/v1/brief` | Market brief with explicit fixture/current freshness metadata |
+| GET | `/api/v1/analyze/{symbol}` | Symbol analysis with explicit provenance/freshness metadata |
+| GET | `/api/v1/price/{symbol}` | Timestamped provider-backed price quote for supported symbols |
 
 ### Authentication
 | Method | Path | Description |
@@ -98,18 +98,19 @@ npm run dev
 | POST | `/api/v1/auth/login` | Login with credentials |
 | GET | `/api/v1/auth/me` | Current user info (requires JWT) |
 
-### Subscriptions
+### Subscriptions and entitlements
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/subscription` | Create subscription |
-| GET | `/api/v1/subscription/{user_id}` | Get user subscription |
-| PUT | `/api/v1/subscription/{id}` | Update subscription status |
+| GET | `/api/v1/entitlements` | Current subject's server-authoritative feature access |
+| POST | `/api/v1/subscription` | Create subscription (admin only) |
+| GET | `/api/v1/subscription/{user_id}` | Get user subscription (admin only) |
+| PUT | `/api/v1/subscription/{id}` | Update subscription status (admin only) |
 
 ### Payments
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/payments/webhook` | YooKassa webhook |
-| POST | `/api/v1/payments/create` | Create payment |
+| POST | `/api/v1/payments/webhook` | Disabled/fail-closed until provider webhook handling is verified |
+| POST | `/api/v1/payments/create` | Authenticated but disabled/fail-closed; never fabricates checkout URLs |
 
 ### Monitoring
 | Method | Path | Description |
@@ -145,7 +146,7 @@ Key groups (see `.env.example` for full list):
 | Bot | `TELEGRAM_BOT_TOKEN` |
 | LLMs | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` |
 | Data | Twelve Data, CoinGecko, Finnhub, FRED, Alpha Vantage keys |
-| Payments | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` |
+| Payments | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` (reserved; payment endpoints remain disabled until verified integration) |
 | Secrets | `VAULT_ADDR`, `VAULT_TOKEN` (optional Vault integration) |
 
 ## Secrets Management
@@ -154,10 +155,10 @@ Secrets are resolved in priority order:
 2. Environment variables
 
 ## Project Status
-- **Backend API**: ✅ Complete with JWT auth, health checks, market data
+- **Backend API**: ✅ Active with JWT auth, health checks, paper status/ledger, watchlist, entitlements, and provenance-aware market surfaces
 - **Telegram Bot**: ✅ MVP with /start, /brief, /analyze commands
 - **Web Dashboard**: 🚧 In development (Next.js)
-- **Payments**: ✅ YooKassa integration with webhook signature verification
+- **Payments**: ⛔ Fail-closed; real provider API/webhook integration is not yet enabled
 - **Monitoring**: ✅ Structured logging, Prometheus metrics, correlation IDs
-- **Security**: ✅ Rate limiting, request size limits, security headers
+- **Security**: ✅ Rate limiting, request size limits, security headers, client security boundary
 - **CI/CD**: ✅ GitHub Actions with staging, production, and rollback
