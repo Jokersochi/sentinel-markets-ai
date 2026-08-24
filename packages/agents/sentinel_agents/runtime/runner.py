@@ -248,7 +248,9 @@ class PaperRuntime:
         for version, decision in decisions.items():
             account = accounts[version]
             blocks_additional_position = bool(account.positions) and version != "v2.8"
-            v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
+            v28_at_capacity = (
+                version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
+            )
             if (
                 decision.action is not Action.OPEN
                 or blocks_additional_position
