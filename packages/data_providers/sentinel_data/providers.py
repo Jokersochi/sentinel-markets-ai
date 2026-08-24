@@ -12,6 +12,8 @@ class MarketQuote:
     price: float
     source: str
     change_percent_24h: float
+    bid: float | None = None
+    ask: float | None = None
 
 
 @dataclass(frozen=True)

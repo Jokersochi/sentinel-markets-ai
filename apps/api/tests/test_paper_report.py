@@ -1,4 +1,5 @@
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,136 @@ def test_paper_report_exposes_feature_and_ledger_telemetry(tmp_path: Path) -> No
         "CHECKPOINT",
         "OPEN",
     ]
+
+
+def test_paper_report_derives_read_only_cost_x2_and_delay_diagnostics(tmp_path: Path) -> None:
+    database_url = f"sqlite:///{tmp_path / 'paper-stress.db'}"
+    ledger = DatabaseLedger(database_url, create_schema=True)
+    store = DatabaseRuntimeStore(database_url, create_schema=True)
+    close_time = NOW + timedelta(hours=2)
+    try:
+        ledger.save_account(PaperAccount(version="v2"), NOW)
+        ledger.append(
+            timestamp=NOW,
+            version="v2",
+            event_type="OPEN",
+            payload={
+                "symbol": "BTC/USD",
+                "side": "long",
+                "price": 100.1,
+                "quantity": 1.0,
+                "entry_fee": 0.1,
+            },
+        )
+        ledger.append(
+            timestamp=close_time,
+            version="v2",
+            event_type="SIGNAL_CLOSE",
+            payload={
+                "symbol": "BTC/USD",
+                "side": "long",
+                "entry_price": 100.1,
+                "exit_price": 101.3,
+                "quantity": 1.0,
+                "entry_fee": 0.1,
+                "exit_fee": 0.1,
+                "total_fees": 0.2,
+                "realized_pnl": 1.0,
+            },
+        )
+        store.save_observations(
+            [
+                MarketObservation(
+                    captured_at=NOW,
+                    symbol="BTC/USD",
+                    asset_class=AssetClass.CRYPTO,
+                    bid=100.0,
+                    ask=100.1,
+                    source="test",
+                    change_percent_24h=1.0,
+                    market_open=True,
+                    synthetic_spread_bps=10.0,
+                ),
+                MarketObservation(
+                    captured_at=NOW + timedelta(hours=1),
+                    symbol="BTC/USD",
+                    asset_class=AssetClass.CRYPTO,
+                    bid=101.0,
+                    ask=101.1,
+                    source="test",
+                    change_percent_24h=1.0,
+                    market_open=True,
+                    synthetic_spread_bps=10.0,
+                ),
+                MarketObservation(
+                    captured_at=close_time,
+                    symbol="BTC/USD",
+                    asset_class=AssetClass.CRYPTO,
+                    bid=101.2,
+                    ask=101.3,
+                    source="test",
+                    change_percent_24h=1.0,
+                    market_open=True,
+                    synthetic_spread_bps=10.0,
+                ),
+                MarketObservation(
+                    captured_at=close_time + timedelta(hours=1),
+                    symbol="BTC/USD",
+                    asset_class=AssetClass.CRYPTO,
+                    bid=103.0,
+                    ask=103.1,
+                    source="test",
+                    change_percent_24h=1.0,
+                    market_open=True,
+                    synthetic_spread_bps=10.0,
+                ),
+            ]
+        )
+        store.record_run(
+            RuntimeRunSummary(
+                started_at=close_time,
+                finished_at=close_time,
+                status="ok",
+                universe_size=1,
+                tradable_quotes=1,
+                decisions={"v2": "hold"},
+                errors={},
+            )
+        )
+    finally:
+        ledger.close()
+        store.close()
+
+    snapshot_path = tmp_path / "market_snapshot.json"
+    snapshot_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "generated_at": close_time.isoformat(),
+                "market_open": False,
+                "source": "alpaca_iex",
+                "quotes": {},
+                "observability": {"status": "market_closed"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    report = build_paper_report(database_url, equity_snapshot_path=snapshot_path)
+
+    cost_x2 = report["stress_diagnostics"]["COSTx2"]["by_version"]["v2"]
+    assert cost_x2["eligible_closed_trades"] == 1
+    assert cost_x2["cost_x2_realized_pnl"] == pytest.approx(0.8)
+    delay = report["stress_diagnostics"]["DELAY"]["by_version"]["v2"]
+    assert delay["eligible_closed_trades"] == 1
+    assert delay["delay_realized_pnl"] == pytest.approx(1.7)
+    assert delay["delay_delta"] == pytest.approx(0.7)
+    market_data = report["market_data_diagnostics"]
+    assert market_data["status"] == "market_closed"
+    assert market_data["runtime_read_snapshot"] is False
+
+    restored = DatabaseLedger(database_url)
+    try:
+        assert restored.verify_chain()
+    finally:
+        restored.close()

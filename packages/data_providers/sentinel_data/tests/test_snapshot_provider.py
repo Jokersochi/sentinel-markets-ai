@@ -41,6 +41,8 @@ async def test_snapshot_provider_returns_fresh_midpoint(tmp_path: Path) -> None:
 
     assert quote.symbol == "SPY"
     assert quote.price == pytest.approx(100.01)
+    assert quote.bid == pytest.approx(100.0)
+    assert quote.ask == pytest.approx(100.02)
     assert quote.change_percent_24h == pytest.approx(1.25)
     assert quote.source == "alpaca_iex_chatgpt_bridge"
 

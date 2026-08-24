@@ -91,9 +91,20 @@ def normalize_provider_quote(
         raise ValueError(f"invalid provider price for {instrument.symbol}")
     if spread_bps < 0:
         raise ValueError("synthetic spread must be non-negative")
-    half_spread = provider_quote.price * spread_bps / 20_000.0
-    bid = provider_quote.price - half_spread
-    ask = provider_quote.price + half_spread
+    if provider_quote.bid is not None or provider_quote.ask is not None:
+        if provider_quote.bid is None or provider_quote.ask is None:
+            raise ValueError(f"incomplete provider bid/ask for {instrument.symbol}")
+        bid = provider_quote.bid
+        ask = provider_quote.ask
+        if bid <= 0 or ask <= 0 or ask < bid:
+            raise ValueError(f"invalid provider bid/ask for {instrument.symbol}")
+        midpoint = (bid + ask) / 2.0
+        observation_spread_bps = (ask - bid) / midpoint * 10_000.0
+    else:
+        half_spread = provider_quote.price * spread_bps / 20_000.0
+        bid = provider_quote.price - half_spread
+        ask = provider_quote.price + half_spread
+        observation_spread_bps = spread_bps
     quote = MarketQuote(
         symbol=instrument.symbol,
         asset_class=instrument.asset_class,
@@ -112,7 +123,7 @@ def normalize_provider_quote(
         source=provider_quote.source,
         change_percent_24h=provider_quote.change_percent_24h,
         market_open=market_open,
-        synthetic_spread_bps=spread_bps,
+        synthetic_spread_bps=observation_spread_bps,
     )
     return quote, observation
 

@@ -12,6 +12,7 @@ from sentinel_agents.lab import (
 )
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (
+    CompositeMarketDataGateway,
     FeatureBuilder,
     InMemoryRuntimeStore,
     MarketDataBatch,
@@ -22,6 +23,7 @@ from sentinel_agents.runtime import (
 )
 from sentinel_agents.runtime.market_data import is_us_regular_session
 from sentinel_data.providers import MarketQuote as ProviderQuote
+from sentinel_data.snapshot_provider import SnapshotEquityProvider
 
 NOW = datetime(2026, 8, 15, 6, 0, tzinfo=UTC)
 
@@ -54,6 +56,60 @@ def test_normalize_provider_quote_builds_synthetic_bid_ask() -> None:
     assert quote.ask == pytest.approx(100.025)
     assert observation.synthetic_spread_bps == 5.0
     assert observation.source == "test"
+
+
+def test_normalize_provider_quote_preserves_valid_provider_bid_ask() -> None:
+    instrument = RuntimeInstrument("SPY", "SPY", AssetClass.ETF)
+    source = ProviderQuote(
+        symbol="SPY",
+        price=100.0,
+        source="alpaca_iex",
+        change_percent_24h=1.0,
+        bid=99.98,
+        ask=100.02,
+    )
+
+    quote, observation = normalize_provider_quote(
+        source,
+        instrument=instrument,
+        now=NOW,
+        spread_bps=3.0,
+        market_open=True,
+    )
+
+    assert quote.bid == pytest.approx(99.98)
+    assert quote.ask == pytest.approx(100.02)
+    assert observation.synthetic_spread_bps == pytest.approx(4.0)
+
+
+@pytest.mark.asyncio
+async def test_runtime_gateway_reads_original_bid_ask_from_fresh_snapshot(tmp_path: Path) -> None:
+    timestamp = datetime.now(UTC)
+    snapshot_path = tmp_path / "market_snapshot.json"
+    snapshot_path.write_text(
+        (
+            '{"schema_version":1,"generated_at":"2026-08-24T14:07:00+00:00",'
+            '"market_open":true,"source":"alpaca_iex","quotes":{"SPY":'
+            '{"bid":500.0,"ask":500.1,"timestamp":"'
+            f"{timestamp.isoformat()}"
+            '","change_percent_24h":1.0}}}'
+        ),
+        encoding="utf-8",
+    )
+    gateway = CompositeMarketDataGateway(
+        crypto_provider=SnapshotEquityProvider(snapshot_path),
+        equity_provider=SnapshotEquityProvider(snapshot_path),
+    )
+
+    batch = await gateway.fetch(
+        (RuntimeInstrument("SPY", "SPY", AssetClass.ETF),),
+        now=datetime(2026, 8, 24, 14, 7, tzinfo=UTC),
+    )
+
+    assert batch.errors == {}
+    assert batch.quotes["SPY"].bid == pytest.approx(500.0)
+    assert batch.quotes["SPY"].ask == pytest.approx(500.1)
+    assert batch.observations[0].source == "alpaca_iex"
 
 
 def test_us_regular_session_is_closed_on_saturday() -> None:
