@@ -40,6 +40,21 @@ class Settings(BaseSettings):
     paper_runtime_equity_spread_bps: float = Field(
         default=3.0, ge=0.0, le=15.0, validation_alias="PAPER_RUNTIME_EQUITY_SPREAD_BPS"
     )
+    paper_equity_snapshot_path: str | None = Field(
+        default=None, validation_alias="PAPER_EQUITY_SNAPSHOT_PATH"
+    )
+    paper_equity_snapshot_max_age_seconds: int = Field(
+        default=900,
+        ge=60,
+        le=3600,
+        validation_alias="PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS",
+    )
+    paper_equity_snapshot_max_spread_bps: float = Field(
+        default=25.0,
+        ge=0.0,
+        le=100.0,
+        validation_alias="PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS",
+    )
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["https://sentinelmarkets.ai"],
