@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-08-24T15:10:46.631643+00:00",
+  "generated_at": "2026-08-24T16:00:00.606584+00:00",
   "market_open": true,
   "source": "alpaca_iex_chatgpt_bridge",
   "quotes": {
-    "SPY": {"bid": 762.91, "ask": 762.94, "bid_size": 80.0, "ask_size": 80.0, "timestamp": "2026-08-24T15:10:46.631643+00:00", "change_percent_24h": -0.344162},
-    "QQQ": {"bid": 705.3, "ask": 705.37, "bid_size": 520.0, "ask_size": 440.0, "timestamp": "2026-08-24T15:10:46.606565+00:00", "change_percent_24h": -1.105817},
-    "IWM": {"bid": 298.33, "ask": 298.35, "bid_size": 160.0, "ask_size": 680.0, "timestamp": "2026-08-24T15:10:46.623171+00:00", "change_percent_24h": -0.530106},
-    "DIA": {"bid": 533.03, "ask": 533.07, "bid_size": 80.0, "ask_size": 40.0, "timestamp": "2026-08-24T15:10:46.621967+00:00", "change_percent_24h": 0.165353},
-    "XLK": {"bid": 179.59, "ask": 179.61, "bid_size": 300.0, "ask_size": 300.0, "timestamp": "2026-08-24T15:10:46.552531+00:00", "change_percent_24h": -1.996509},
-    "XLF": {"bid": 58.27, "ask": 58.28, "bid_size": 6800.0, "ask_size": 10600.0, "timestamp": "2026-08-24T15:10:46.599939+00:00", "change_percent_24h": 1.374033},
-    "XLE": {"bid": 62.73, "ask": 62.74, "bid_size": 2300.0, "ask_size": 2900.0, "timestamp": "2026-08-24T15:10:46.616378+00:00", "change_percent_24h": -1.336058},
-    "XLV": {"bid": 173.82, "ask": 173.84, "bid_size": 100.0, "ask_size": 1800.0, "timestamp": "2026-08-24T15:10:46.001222+00:00", "change_percent_24h": -0.420927},
-    "SLV": {"bid": 62.41, "ask": 62.42, "bid_size": 300.0, "ask_size": 900.0, "timestamp": "2026-08-24T15:10:46.603927+00:00", "change_percent_24h": -0.414607},
-    "GDX": {"bid": 103.07, "ask": 103.1, "bid_size": 300.0, "ask_size": 800.0, "timestamp": "2026-08-24T15:10:46.607750+00:00", "change_percent_24h": 0.301556},
-    "TLT": {"bid": 82.57, "ask": 82.58, "bid_size": 3000.0, "ask_size": 8800.0, "timestamp": "2026-08-24T15:10:45.088967+00:00", "change_percent_24h": 0.645987},
-    "HYG": {"bid": 79.63, "ask": 79.64, "bid_size": 14900.0, "ask_size": 10500.0, "timestamp": "2026-08-24T15:10:40.794259+00:00", "change_percent_24h": 0.012559},
-    "LQD": {"bid": 106.13, "ask": 106.14, "bid_size": 3700.0, "ask_size": 6300.0, "timestamp": "2026-08-24T15:10:44.019702+00:00", "change_percent_24h": 0.184066},
-    "EEM": {"bid": 65.86, "ask": 65.87, "bid_size": 6000.0, "ask_size": 6800.0, "timestamp": "2026-08-24T15:10:46.603560+00:00", "change_percent_24h": -1.847437}
+    "SPY": {"bid": 764.48, "ask": 764.54, "bid_size": 200.0, "ask_size": 120.0, "timestamp": "2026-08-24T16:00:00.573337+00:00", "change_percent_24h": -0.144977},
+    "QQQ": {"bid": 708.01, "ask": 708.04, "bid_size": 240.0, "ask_size": 80.0, "timestamp": "2026-08-24T16:00:00.599780+00:00", "change_percent_24h": -0.784962},
+    "IWM": {"bid": 298.47, "ask": 298.49, "bid_size": 280.0, "ask_size": 880.0, "timestamp": "2026-08-24T16:00:00.529966+00:00", "change_percent_24h": -0.490098},
+    "DIA": {"bid": 533.92, "ask": 534.01, "bid_size": 40.0, "ask_size": 80.0, "timestamp": "2026-08-24T16:00:00.589987+00:00", "change_percent_24h": 0.316616},
+    "XLK": {"bid": 180.62, "ask": 180.65, "bid_size": 300.0, "ask_size": 200.0, "timestamp": "2026-08-24T16:00:00.600619+00:00", "change_percent_24h": -1.511019},
+    "XLF": {"bid": 58.19, "ask": 58.2, "bid_size": 4300.0, "ask_size": 13200.0, "timestamp": "2026-08-24T16:00:00.527384+00:00", "change_percent_24h": 1.217497},
+    "XLE": {"bid": 62.71, "ask": 62.72, "bid_size": 1800.0, "ask_size": 3300.0, "timestamp": "2026-08-24T16:00:00.035674+00:00", "change_percent_24h": -1.414649},
+    "XLV": {"bid": 174.42, "ask": 174.44, "bid_size": 800.0, "ask_size": 1200.0, "timestamp": "2026-08-24T16:00:00.534932+00:00", "change_percent_24h": -0.111674},
+    "SLV": {"bid": 61.92, "ask": 61.93, "bid_size": 200.0, "ask_size": 800.0, "timestamp": "2026-08-24T16:00:00.606546+00:00", "change_percent_24h": -1.31558},
+    "GDX": {"bid": 101.8, "ask": 101.83, "bid_size": 400.0, "ask_size": 100.0, "timestamp": "2026-08-24T16:00:00.606584+00:00", "change_percent_24h": -0.972763},
+    "TLT": {"bid": 82.6, "ask": 82.61, "bid_size": 7300.0, "ask_size": 6700.0, "timestamp": "2026-08-24T16:00:00.300792+00:00", "change_percent_24h": 0.676458},
+    "HYG": {"bid": 79.64, "ask": 79.65, "bid_size": 23300.0, "ask_size": 11000.0, "timestamp": "2026-08-24T15:59:55.600133+00:00", "change_percent_24h": 0.012559},
+    "LQD": {"bid": 106.16, "ask": 106.17, "bid_size": 8400.0, "ask_size": 5400.0, "timestamp": "2026-08-24T15:59:58.891171+00:00", "change_percent_24h": 0.198225},
+    "EEM": {"bid": 66.1, "ask": 66.11, "bid_size": 7200.0, "ask_size": 6500.0, "timestamp": "2026-08-24T16:00:00.487981+00:00", "change_percent_24h": -1.534565}
   }
 }
