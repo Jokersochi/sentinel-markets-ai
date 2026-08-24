@@ -125,12 +125,27 @@ def is_us_regular_session(now: datetime) -> bool:
     return time(9, 30) <= clock < time(16, 0)
 
 
+# Frozen v2.8 universe activated 2026-08-15 04:18 UTC.
+# Do not add or remove symbols from this tuple retroactively; a changed universe
+# must start as a separately activated experiment (candidate v2.9 or later).
 DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
     RuntimeInstrument("BTC/USD", "BTC", AssetClass.CRYPTO),
     RuntimeInstrument("ETH/USD", "ETH", AssetClass.CRYPTO),
     RuntimeInstrument("SOL/USD", "SOL", AssetClass.CRYPTO),
     RuntimeInstrument("SPY", "SPY", AssetClass.ETF),
     RuntimeInstrument("QQQ", "QQQ", AssetClass.ETF),
+    RuntimeInstrument("IWM", "IWM", AssetClass.ETF),
+    RuntimeInstrument("DIA", "DIA", AssetClass.ETF),
+    RuntimeInstrument("XLK", "XLK", AssetClass.ETF),
+    RuntimeInstrument("XLF", "XLF", AssetClass.ETF),
+    RuntimeInstrument("XLE", "XLE", AssetClass.ETF),
+    RuntimeInstrument("XLV", "XLV", AssetClass.ETF),
     RuntimeInstrument("GLD", "GLD", AssetClass.ETF),
+    RuntimeInstrument("SLV", "SLV", AssetClass.ETF),
+    RuntimeInstrument("GDX", "GDX", AssetClass.ETF),
     RuntimeInstrument("TLT", "TLT", AssetClass.ETF),
+    RuntimeInstrument("HYG", "HYG", AssetClass.ETF),
+    RuntimeInstrument("LQD", "LQD", AssetClass.ETF),
+    RuntimeInstrument("EEM", "EEM", AssetClass.ETF),
+    RuntimeInstrument("USO", "USO", AssetClass.ETF),
 )
