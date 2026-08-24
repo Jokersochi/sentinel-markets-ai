@@ -25,6 +25,7 @@ from sentinel_agents.runtime import (
 from sentinel_agents.runtime.market_data import AsyncQuoteProvider
 from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.finnhub import FinnhubProvider
+from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sentinel_data.stock_provider import TwelveDataProvider
 
 from app.core.config import Settings, get_settings
@@ -45,8 +46,17 @@ def build_runtime(
     equity_provider: AsyncQuoteProvider | None = None
     if settings.finnhub_api_key:
         equity_provider = FinnhubProvider(settings.finnhub_api_key)
+        logger.info("paper runtime equity source: finnhub")
     elif settings.twelve_data_api_key:
         equity_provider = TwelveDataProvider(settings.twelve_data_api_key)
+        logger.info("paper runtime equity source: twelve_data")
+    elif settings.paper_equity_snapshot_path:
+        equity_provider = SnapshotEquityProvider(
+            settings.paper_equity_snapshot_path,
+            max_age_seconds=settings.paper_equity_snapshot_max_age_seconds,
+            max_source_spread_pct=settings.paper_equity_snapshot_max_spread_bps / 10_000.0,
+        )
+        logger.info("paper runtime equity source: fail-closed snapshot bridge")
 
     gateway = CompositeMarketDataGateway(
         crypto_provider=CoinGeckoProvider(settings.coingecko_api_key),
