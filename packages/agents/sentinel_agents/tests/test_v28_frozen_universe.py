@@ -1,6 +1,5 @@
 from sentinel_agents.runtime.market_data import DEFAULT_UNIVERSE
 
-
 EXPECTED_V28_SYMBOLS = (
     "BTC/USD",
     "ETH/USD",
