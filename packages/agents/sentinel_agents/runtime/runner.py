@@ -23,6 +23,7 @@ from .market_data import MarketDataGateway
 from .models import MarketObservation, RuntimeInstrument, RuntimeRunSummary
 from .store import RuntimeStore
 from .trailing import trailing_stop_adjustment
+from .v28 import V28_MAX_POSITIONS, next_global_rotation_decision
 
 
 @dataclass(slots=True)
@@ -229,19 +230,29 @@ class PaperRuntime:
                 else:
                     closed_versions.add(version)
                     lifecycle_reasons[version] = exit_decision.reason
-                break
+                if version != "v2.8":
+                    break
 
         eligible_quotes = self._eligible_quotes(engine, batch.quotes, started_at)
         eligible_features = {
             symbol: feature for symbol, feature in features.items() if symbol in eligible_quotes
         }
-        decisions = self._decisions(eligible_features, eligible_quotes, histories, started_at)
+        decisions = self._decisions(
+            eligible_features,
+            eligible_quotes,
+            histories,
+            started_at,
+            v28_held_symbols=set(accounts["v2.8"].positions),
+        )
 
         for version, decision in decisions.items():
             account = accounts[version]
+            blocks_additional_position = bool(account.positions) and version != "v2.8"
+            v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
             if (
                 decision.action is not Action.OPEN
-                or account.positions
+                or blocks_additional_position
+                or v28_at_capacity
                 or version in closed_versions
                 or version in blocked_versions
             ):
@@ -368,6 +379,8 @@ class PaperRuntime:
         quotes: dict[str, MarketQuote],
         histories: dict[str, list[MarketObservation]],
         now: datetime,
+        *,
+        v28_held_symbols: set[str] | None = None,
     ) -> dict[str, StrategyDecision]:
         values = list(features.values())
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
@@ -386,7 +399,9 @@ class PaperRuntime:
                 else StrategyDecision("v2.6", Action.HOLD, reason="pair_data_unavailable")
             ),
             "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=quotes),
-            "v2.8": StrategyRegistry.global_rotation(values),
+            "v2.8": next_global_rotation_decision(
+                values, held_symbols=v28_held_symbols or set()
+            ),
         }
 
 
