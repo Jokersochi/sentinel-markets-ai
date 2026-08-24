@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -464,14 +465,14 @@ def _market_data_diagnostics(
     *,
     latest_run_started_at: datetime,
     latest_run_errors: dict[str, Any],
-    snapshots: list[Any],
+    snapshots: Sequence[Any],
 ) -> dict[str, Any]:
     expected_symbols = sorted(
         instrument.symbol
         for instrument in DEFAULT_UNIVERSE
         if instrument.asset_class is AssetClass.ETF
     )
-    latest_sources = defaultdict(int)
+    latest_sources: defaultdict[str, int] = defaultdict(int)
     for row in snapshots:
         captured_at = _as_utc_datetime(row["captured_at"])
         if abs((captured_at - latest_run_started_at).total_seconds()) < 1.0:
