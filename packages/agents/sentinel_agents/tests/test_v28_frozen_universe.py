@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 import pytest
-
 from sentinel_agents.runtime.market_data import CompositeMarketDataGateway, DEFAULT_UNIVERSE
 from sentinel_data.providers import MarketQuote as ProviderQuote
 
