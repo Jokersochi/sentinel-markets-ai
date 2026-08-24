@@ -370,7 +370,11 @@ def _delay_diagnostics(
 
     by_version = {
         version: _aggregate_delay(
-            [(baseline, delayed) for item_version, baseline, delayed in evaluated if item_version == version]
+            [
+                (baseline, delayed)
+                for item_version, baseline, delayed in evaluated
+                if item_version == version
+            ]
         )
         for version in SPECS
     }
@@ -446,7 +450,11 @@ def _next_observation(
     history: list[MarketObservation], after: datetime
 ) -> MarketObservation | None:
     return next(
-        (observation for observation in history if _as_utc_datetime(observation.captured_at) > after),
+        (
+            observation
+            for observation in history
+            if _as_utc_datetime(observation.captured_at) > after
+        ),
         None,
     )
 
@@ -459,7 +467,9 @@ def _market_data_diagnostics(
     snapshots: list[Any],
 ) -> dict[str, Any]:
     expected_symbols = sorted(
-        instrument.symbol for instrument in DEFAULT_UNIVERSE if instrument.asset_class is AssetClass.ETF
+        instrument.symbol
+        for instrument in DEFAULT_UNIVERSE
+        if instrument.asset_class is AssetClass.ETF
     )
     latest_sources = defaultdict(int)
     for row in snapshots:
