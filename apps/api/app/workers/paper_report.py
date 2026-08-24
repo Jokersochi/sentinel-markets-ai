@@ -5,13 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sentinel_agents.lab import SPECS, AssetClass, MarketFeatures
 from sentinel_agents.lab.database_ledger import DatabaseLedger
-from sentinel_agents.runtime import FeatureBuilder, MarketObservation
+from sentinel_agents.runtime import DEFAULT_UNIVERSE, FeatureBuilder, MarketObservation
 from sqlalchemy import create_engine, text
 
 from app.services.paper_stats import _build_strategy_status
@@ -25,7 +26,9 @@ _CLOSE_EVENT_TYPES = (
 )
 
 
-def build_paper_report(database_url: str) -> dict[str, Any]:
+def build_paper_report(
+    database_url: str, *, equity_snapshot_path: str | Path | None = None
+) -> dict[str, Any]:
     ledger = DatabaseLedger(database_url)
     try:
         if not ledger.verify_chain():
@@ -104,6 +107,16 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
                 .mappings()
                 .all()
             )
+            ledger_event_rows = (
+                connection.execute(
+                    text(
+                        "SELECT sequence, timestamp, version, event_type, payload_json "
+                        "FROM paper_ledger_events ORDER BY sequence ASC"
+                    )
+                )
+                .mappings()
+                .all()
+            )
             close_event_rows = (
                 connection.execute(
                     text(
@@ -174,6 +187,18 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         for row in close_event_rows
     ]
     trade_analytics = _trade_analytics(closed_trades)
+    ledger_events = [_ledger_event_payload(row) for row in ledger_event_rows]
+    latest_run_started_at = _as_utc_datetime(run["started_at"])
+    stress_diagnostics = {
+        "COSTx2": _cost_x2_diagnostics(closed_trades),
+        "DELAY": _delay_diagnostics(ledger_events, histories),
+    }
+    market_data_diagnostics = _market_data_diagnostics(
+        equity_snapshot_path,
+        latest_run_started_at=latest_run_started_at,
+        latest_run_errors=json.loads(str(run["errors_json"])),
+        snapshots=snapshots,
+    )
 
     strategies: list[dict[str, Any]] = []
     for account in accounts:
@@ -211,6 +236,8 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
         "ledger_events": {str(row["event_type"]): int(row["events"]) for row in event_rows},
         "recent_ledger_events": recent_events,
         "trade_analytics": trade_analytics,
+        "stress_diagnostics": stress_diagnostics,
+        "market_data_diagnostics": market_data_diagnostics,
         "feature_diagnostics": feature_diagnostics,
         "pair_diagnostics": pair_diagnostics,
         "latest_run": {
@@ -227,10 +254,285 @@ def build_paper_report(database_url: str) -> dict[str, Any]:
     }
 
 
-def write_paper_report(database_url: str, output: Path) -> dict[str, Any]:
-    payload = build_paper_report(database_url)
+def write_paper_report(
+    database_url: str, output: Path, *, equity_snapshot_path: str | Path | None = None
+) -> dict[str, Any]:
+    payload = build_paper_report(database_url, equity_snapshot_path=equity_snapshot_path)
     output.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return payload
+
+
+def _ledger_event_payload(row: Any) -> dict[str, Any]:
+    return {
+        "sequence": int(row["sequence"]),
+        "timestamp": str(row["timestamp"]),
+        "version": str(row["version"]),
+        "event_type": str(row["event_type"]),
+        "payload": json.loads(str(row["payload_json"])),
+    }
+
+
+def _cost_x2_diagnostics(closed_trades: list[dict[str, Any]]) -> dict[str, Any]:
+    """Reprice only recorded commissions; immutable fills and strategy logic stay untouched."""
+    by_version = {
+        version: _aggregate_cost_x2(
+            [trade for trade in closed_trades if trade["version"] == version]
+        )
+        for version in SPECS
+    }
+    return {
+        "method": "post_hoc_recorded_commissions_only",
+        "definition": (
+            "Subtract one additional copy of recorded entry/exit commissions from each "
+            "eligible closed fill. Bid/ask spread stays embedded in the immutable fills and "
+            "is not reconstructed as a separate historical cost."
+        ),
+        "mutates_ledger": False,
+        "backfill": False,
+        "all": _aggregate_cost_x2(closed_trades),
+        "by_version": by_version,
+    }
+
+
+def _aggregate_cost_x2(trades: list[dict[str, Any]]) -> dict[str, Any]:
+    baseline_pnl = 0.0
+    doubled_cost_pnl = 0.0
+    recorded_fees = 0.0
+    eligible = 0
+    missing_fields = 0
+    for trade in trades:
+        payload = trade["payload"]
+        fee = _recorded_total_fees(payload)
+        realized_pnl = _finite_float(payload.get("realized_pnl"))
+        if fee is None or realized_pnl is None:
+            missing_fields += 1
+            continue
+        eligible += 1
+        baseline_pnl += realized_pnl
+        recorded_fees += fee
+        doubled_cost_pnl += realized_pnl - fee
+    return {
+        "closed_trades": len(trades),
+        "eligible_closed_trades": eligible,
+        "excluded_missing_immutable_cost_data": missing_fields,
+        "baseline_realized_pnl": baseline_pnl,
+        "recorded_commissions": recorded_fees,
+        "additional_commissions_for_cost_x2": recorded_fees,
+        "cost_x2_realized_pnl": doubled_cost_pnl,
+        "cost_x2_delta": doubled_cost_pnl - baseline_pnl,
+    }
+
+
+def _delay_diagnostics(
+    ledger_events: list[dict[str, Any]], histories: dict[str, list[MarketObservation]]
+) -> dict[str, Any]:
+    """Measure one-observation-later fills without rerunning signals, sizing, or cash state."""
+    active_entries: dict[tuple[str, str], dict[str, Any]] = {}
+    evaluated: list[tuple[str, float, float]] = []
+    excluded = {
+        "pair_events": 0,
+        "missing_matching_open": 0,
+        "missing_immutable_fill_data": 0,
+        "missing_next_observation": 0,
+    }
+
+    for event in ledger_events:
+        event_type = event["event_type"]
+        payload = event["payload"]
+        if event_type == "OPEN":
+            symbol = payload.get("symbol")
+            if isinstance(symbol, str):
+                active_entries[(event["version"], symbol)] = event
+            continue
+        if event_type in {"PAIR_OPEN", "PAIR_SIGNAL_CLOSE", "PAIR_STOP_CLOSE"}:
+            if event_type in {"PAIR_SIGNAL_CLOSE", "PAIR_STOP_CLOSE"}:
+                excluded["pair_events"] += 1
+            continue
+        if event_type not in {"SIGNAL_CLOSE", "STOP_CLOSE", "RISK_PROTECTION_CLOSE"}:
+            continue
+
+        symbol = payload.get("symbol")
+        if not isinstance(symbol, str):
+            excluded["missing_immutable_fill_data"] += 1
+            continue
+        entry = active_entries.pop((event["version"], symbol), None)
+        if entry is None:
+            excluded["missing_matching_open"] += 1
+            continue
+        delayed = _delayed_trade_pnl(entry, event, histories.get(symbol, []))
+        if delayed is None:
+            excluded["missing_next_observation"] += 1
+            continue
+        baseline_pnl = _finite_float(payload.get("realized_pnl"))
+        if baseline_pnl is None:
+            excluded["missing_immutable_fill_data"] += 1
+            continue
+        evaluated.append((event["version"], baseline_pnl, delayed))
+
+    by_version = {
+        version: _aggregate_delay(
+            [
+                (baseline, delayed)
+                for item_version, baseline, delayed in evaluated
+                if item_version == version
+            ]
+        )
+        for version in SPECS
+    }
+    all_results = _aggregate_delay([(baseline, delayed) for _, baseline, delayed in evaluated])
+    return {
+        "method": "one_observation_later_fixed_quantity_fill_stress",
+        "definition": (
+            "For eligible single-leg closed trades, substitute the first persisted quote after "
+            "both the immutable entry and exit timestamps. Quantity and recorded commissions "
+            "stay fixed; no signals, stops, cash constraints, or ledger records are replayed."
+        ),
+        "mutates_ledger": False,
+        "backfill": False,
+        "all": {**all_results, "excluded": excluded},
+        "by_version": by_version,
+    }
+
+
+def _delayed_trade_pnl(
+    entry: dict[str, Any], close: dict[str, Any], history: list[MarketObservation]
+) -> float | None:
+    entry_payload = entry["payload"]
+    close_payload = close["payload"]
+    side = entry_payload.get("side")
+    quantity = _finite_float(entry_payload.get("quantity"))
+    fee = _recorded_total_fees(close_payload)
+    if side not in {"long", "short"} or quantity is None or fee is None:
+        return None
+    delayed_entry = _next_observation(history, _as_utc_datetime(entry["timestamp"]))
+    delayed_exit = _next_observation(history, _as_utc_datetime(close["timestamp"]))
+    if delayed_entry is None or delayed_exit is None:
+        return None
+    if side == "long":
+        entry_price, exit_price = delayed_entry.ask, delayed_exit.bid
+        direction = 1.0
+    else:
+        entry_price, exit_price = delayed_entry.bid, delayed_exit.ask
+        direction = -1.0
+    return direction * quantity * (exit_price - entry_price) - fee
+
+
+def _aggregate_delay(results: list[tuple[float, float]]) -> dict[str, Any]:
+    baseline_pnl = sum(baseline for baseline, _ in results)
+    delayed_pnl = sum(delayed for _, delayed in results)
+    return {
+        "eligible_closed_trades": len(results),
+        "baseline_realized_pnl": baseline_pnl,
+        "delay_realized_pnl": delayed_pnl,
+        "delay_delta": delayed_pnl - baseline_pnl,
+    }
+
+
+def _recorded_total_fees(payload: dict[str, Any]) -> float | None:
+    total_fees = _finite_float(payload.get("total_fees"))
+    if total_fees is not None:
+        return total_fees
+    entry_fee = _finite_float(payload.get("entry_fee"))
+    exit_fee = _finite_float(payload.get("exit_fee"))
+    if entry_fee is None or exit_fee is None:
+        return None
+    return entry_fee + exit_fee
+
+
+def _finite_float(value: object) -> float | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and abs(number) != float("inf") else None
+
+
+def _next_observation(
+    history: list[MarketObservation], after: datetime
+) -> MarketObservation | None:
+    return next(
+        (
+            observation
+            for observation in history
+            if _as_utc_datetime(observation.captured_at) > after
+        ),
+        None,
+    )
+
+
+def _market_data_diagnostics(
+    equity_snapshot_path: str | Path | None,
+    *,
+    latest_run_started_at: datetime,
+    latest_run_errors: dict[str, Any],
+    snapshots: Sequence[Any],
+) -> dict[str, Any]:
+    expected_symbols = sorted(
+        instrument.symbol
+        for instrument in DEFAULT_UNIVERSE
+        if instrument.asset_class is AssetClass.ETF
+    )
+    latest_sources: defaultdict[str, int] = defaultdict(int)
+    for row in snapshots:
+        captured_at = _as_utc_datetime(row["captured_at"])
+        if abs((captured_at - latest_run_started_at).total_seconds()) < 1.0:
+            latest_sources[str(row["source"])] += 1
+    snapshot_errors = sorted(
+        error
+        for error in latest_run_errors.values()
+        if isinstance(error, str) and "equity snapshot" in error
+    )
+    handoff: dict[str, Any] = {
+        "expected_equity_symbols": expected_symbols,
+        "runtime_observation_sources": dict(sorted(latest_sources.items())),
+        "runtime_snapshot_errors": snapshot_errors,
+        "runtime_read_snapshot": any(source.startswith("alpaca_") for source in latest_sources),
+    }
+    if equity_snapshot_path is None:
+        handoff["snapshot_provided_to_runtime"] = False
+        return handoff
+
+    handoff["snapshot_provided_to_runtime"] = True
+    try:
+        raw = Path(equity_snapshot_path).read_text(encoding="utf-8")
+        payload = json.loads(raw)
+    except (OSError, json.JSONDecodeError) as exc:
+        handoff["status"] = "unavailable"
+        handoff["error"] = str(exc)
+        return handoff
+    if not isinstance(payload, dict):
+        handoff["status"] = "invalid"
+        handoff["error"] = "snapshot root must be an object"
+        return handoff
+
+    quotes = payload.get("quotes")
+    quotes_by_symbol = quotes if isinstance(quotes, dict) else {}
+    generated_at = _parse_optional_timestamp(payload.get("generated_at"))
+    age_seconds = (
+        (latest_run_started_at - generated_at).total_seconds() if generated_at is not None else None
+    )
+    missing_symbols = [symbol for symbol in expected_symbols if symbol not in quotes_by_symbol]
+    market_open = payload.get("market_open") is True
+    fresh_for_latest_run = age_seconds is not None and 0 <= age_seconds <= 900
+    handoff.update(
+        {
+            "source": payload.get("source"),
+            "generated_at": payload.get("generated_at"),
+            "age_at_latest_run_seconds": age_seconds,
+            "market_open": market_open,
+            "quote_count": len(quotes_by_symbol),
+            "missing_equity_symbols": missing_symbols,
+            "fresh_for_latest_run": fresh_for_latest_run,
+            "observability": payload.get("observability"),
+        }
+    )
+    if not market_open:
+        handoff["status"] = "market_closed"
+    elif fresh_for_latest_run and not missing_symbols:
+        handoff["status"] = "ready"
+    else:
+        handoff["status"] = "not_ready"
+    return handoff
 
 
 def _risk_protection_payload(version: str, state: dict[str, Any]) -> dict[str, Any]:
@@ -365,16 +667,37 @@ def _as_datetime(value: object) -> datetime:
     return datetime.fromisoformat(str(value))
 
 
+def _as_utc_datetime(value: object) -> datetime:
+    parsed = _as_datetime(value)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _parse_optional_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return _as_utc_datetime(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build Sentinel paper-state report")
     parser.add_argument("--database-url", required=True)
+    parser.add_argument("--equity-snapshot", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
 
 def main() -> None:
     args = _parse_args()
-    payload = write_paper_report(args.database_url, args.output)
+    payload = write_paper_report(
+        args.database_url,
+        args.output,
+        equity_snapshot_path=args.equity_snapshot,
+    )
     print(json.dumps(payload, indent=2, sort_keys=True))
 
 

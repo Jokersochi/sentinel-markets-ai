@@ -95,6 +95,7 @@ jobs:
         run: >-
           uv run python -m app.workers.paper_report
           --database-url "${DATABASE_URL}"
+          --equity-snapshot "${PAPER_EQUITY_SNAPSHOT_PATH}"
           --output "${PAPER_STATE_DIR}/summary.json"
 
       - name: Publish latest paper state

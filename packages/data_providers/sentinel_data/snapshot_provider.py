@@ -68,6 +68,8 @@ class SnapshotEquityProvider:
             price=midpoint,
             source=source,
             change_percent_24h=change_percent_24h,
+            bid=bid,
+            ask=ask,
         )
 
     def _load_payload(self) -> dict[str, Any]:
