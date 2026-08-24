@@ -56,11 +56,18 @@ def build_runtime(
     )
     ledger = DatabaseLedger(settings.database_url, create_schema=create_schema)
     store = DatabaseRuntimeStore(settings.database_url, create_schema=create_schema)
-    instruments = (
-        DEFAULT_UNIVERSE
-        if equity_provider is not None
-        else tuple(item for item in DEFAULT_UNIVERSE if item.asset_class.value == "crypto")
-    )
+
+    # Keep the frozen v2.8 universe intact even if an equity provider is missing.
+    # Missing ETF quotes must be visible as degraded data instead of silently
+    # changing the experiment to crypto-only. The gateway fails closed per symbol.
+    instruments = DEFAULT_UNIVERSE
+    if equity_provider is None:
+        logger.warning(
+            "paper runtime equity provider is not configured; keeping full %s-asset universe "
+            "and failing ETF quotes closed",
+            len(DEFAULT_UNIVERSE),
+        )
+
     runtime = PaperRuntime(
         ledger=ledger,
         store=store,
