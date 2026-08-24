@@ -248,9 +248,7 @@ class PaperRuntime:
         for version, decision in decisions.items():
             account = accounts[version]
             blocks_additional_position = bool(account.positions) and version != "v2.8"
-            v28_at_capacity = (
-                version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
-            )
+            v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
             if (
                 decision.action is not Action.OPEN
                 or blocks_additional_position
@@ -401,9 +399,7 @@ class PaperRuntime:
                 else StrategyDecision("v2.6", Action.HOLD, reason="pair_data_unavailable")
             ),
             "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=quotes),
-            "v2.8": next_global_rotation_decision(
-                values, held_symbols=v28_held_symbols or set()
-            ),
+            "v2.8": next_global_rotation_decision(values, held_symbols=v28_held_symbols or set()),
         }
 
 
