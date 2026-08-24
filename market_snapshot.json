@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": null,
+  "generated_at": "2026-08-24T07:18:47.791502+00:00",
   "market_open": false,
   "source": "alpaca_iex_chatgpt_bridge",
   "quotes": {}
