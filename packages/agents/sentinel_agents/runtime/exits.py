@@ -101,6 +101,42 @@ def should_exit_position(
             return ExitDecision(True, "rotation_time_stop")
         return ExitDecision(False)
 
+    if version == "v3.0":
+        if not feature.absolute_trend_positive or feature.regime in {Regime.STRESS, Regime.MIXED}:
+            return ExitDecision(True, "research_momentum_lost")
+        strongest = max(all_features, key=lambda item: item.relative_strength, default=None)
+        if (
+            strongest is not None
+            and strongest.symbol != symbol
+            and strongest.relative_strength - feature.relative_strength >= 0.06
+        ):
+            return ExitDecision(True, "research_momentum_rotated")
+        if age >= timedelta(hours=24):
+            return ExitDecision(True, "research_momentum_time_stop")
+        return ExitDecision(False)
+
+    if version in {"v3.1", "v3.3"}:
+        if _signal_reversed(position.side, feature.trend_score):
+            return ExitDecision(True, "research_trend_reversal")
+        if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT, Regime.MIXED}:
+            return ExitDecision(True, "research_trend_regime_lost")
+        if age >= timedelta(hours=48):
+            return ExitDecision(True, "research_trend_time_stop")
+        return ExitDecision(False)
+
+    if version == "v3.2":
+        if _range_target_reached(position.side, feature.z_score):
+            return ExitDecision(True, "research_rsi2_mean_reached")
+        if not feature.absolute_trend_positive:
+            return ExitDecision(True, "research_rsi2_trend_filter_lost")
+        if age >= timedelta(hours=12):
+            return ExitDecision(True, "research_rsi2_time_stop")
+        return ExitDecision(False)
+
+    # v3.4 is a no-trade readiness scout until a passive maker fill model exists.
+    if version == "v3.4":
+        return ExitDecision(True, "mm_scout_should_not_hold_positions")
+
     # v2 control, v2.1 balanced and v2.5 volatility-adaptive use the
     # ensemble score direction as their primary lifecycle signal.
     if _signal_reversed(position.side, feature.score):
