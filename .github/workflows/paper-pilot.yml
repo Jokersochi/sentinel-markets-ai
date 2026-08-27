@@ -33,7 +33,7 @@ jobs:
       COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
       TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
-      PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "900"
+      PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "120"
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
 
     steps:
@@ -70,7 +70,7 @@ jobs:
             echo "No paper-state branch yet; starting a fresh virtual account"
           fi
 
-      - name: Restore latest equity snapshot
+      - name: Restore latest executable market snapshot
         shell: bash
         run: |
           set -euo pipefail
@@ -80,10 +80,10 @@ jobs:
           if git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
             git fetch --depth=1 origin paper-market-data
             git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
-            echo "Restored equity snapshot from paper-market-data"
+            echo "Restored executable snapshot from paper-market-data"
           else
             printf '%s\n' '{"schema_version":1,"generated_at":null,"market_open":false,"source":"missing_snapshot","quotes":{}}' > "${SNAPSHOT_PATH}"
-            echo "No paper-market-data branch; equity quotes will fail closed"
+            echo "No paper-market-data branch; executable quotes will fail closed"
           fi
 
       - name: Run one paper cycle
@@ -127,7 +127,7 @@ jobs:
           echo "- Mode: paper only" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Equity data fallback: paper-market-data snapshot" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Executable data bridge: paper-market-data snapshot" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
           echo '```json' >> "${GITHUB_STEP_SUMMARY}"
           cat "${PAPER_STATE_DIR}/summary.json" >> "${GITHUB_STEP_SUMMARY}"
