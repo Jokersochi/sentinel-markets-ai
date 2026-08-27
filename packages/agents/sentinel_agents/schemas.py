@@ -8,10 +8,10 @@ user-facing formatters.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 AgentSignal = Literal["bullish", "bearish", "neutral", "mixed"]
 ReportStance = Literal["constructive", "neutral", "cautious", "mixed"]
@@ -40,6 +40,17 @@ class EvidenceItem(StrictModel):
     observed_at: datetime | None = None
     stale_after: datetime | None = None
     url: str | None = None
+
+    @model_validator(mode="after")
+    def validate_freshness_window(self) -> Self:
+        """Reject impossible evidence freshness windows."""
+        if (
+            self.observed_at is not None
+            and self.stale_after is not None
+            and self.stale_after <= self.observed_at
+        ):
+            raise ValueError("stale_after must be later than observed_at")
+        return self
 
 
 class AgentOutput(StrictModel):
@@ -96,3 +107,10 @@ class ReportOutput(StrictModel):
     data_status: DataStatus = "unavailable"
     disclaimer: str = Field(min_length=1)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def enforce_confidence_cap(self) -> Self:
+        """Make the quality cap an enforced safety invariant, not display metadata."""
+        if self.confidence > self.quality_label.confidence_cap:
+            raise ValueError("confidence cannot exceed quality_label.confidence_cap")
+        return self
