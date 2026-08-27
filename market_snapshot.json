@@ -1,42 +1,39 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-08-27T16:52:10+00:00",
+  "generated_at": "2026-08-27T17:05:10.727882+00:00",
   "market_open": true,
   "source": "alpaca_chatgpt_executable_bridge",
   "quotes": {
-    "BTC/USD": {"bid": 80469.6, "ask": 80493.09, "bid_size": 0.0009939, "ask_size": 0.0010066, "timestamp": "2026-08-27T16:51:59.762417+00:00", "last_trade_timestamp": "2026-08-27T16:51:30.126610+00:00", "change_percent_24h": 1.84679, "asset_class": "crypto"},
-    "SOL/USD": {"bid": 108.81, "ask": 108.9, "bid_size": 0.95575, "ask_size": 2.8472, "timestamp": "2026-08-27T16:51:59.598913+00:00", "last_trade_timestamp": "2026-08-27T16:51:53.959148+00:00", "change_percent_24h": 6.652101, "asset_class": "crypto"},
-    "SPY": {"bid": 771.77, "ask": 771.8, "bid_size": 320.0, "ask_size": 240.0, "timestamp": "2026-08-27T16:52:08.521456+00:00", "last_trade_timestamp": "2026-08-27T16:52:01.216609+00:00", "change_percent_24h": 0.765073, "asset_class": "etf"},
-    "QQQ": {"bid": 719.8, "ask": 719.83, "bid_size": 400.0, "ask_size": 240.0, "timestamp": "2026-08-27T16:52:08.709598+00:00", "last_trade_timestamp": "2026-08-27T16:52:02.035086+00:00", "change_percent_24h": 1.195029, "asset_class": "etf"},
-    "IWM": {"bid": 300.08, "ask": 300.1, "bid_size": 360.0, "ask_size": 120.0, "timestamp": "2026-08-27T16:52:08.402799+00:00", "last_trade_timestamp": "2026-08-27T16:52:03.566653+00:00", "change_percent_24h": 0.367979, "asset_class": "etf"},
-    "DIA": {"bid": 536.22, "ask": 536.28, "bid_size": 80.0, "ask_size": 120.0, "timestamp": "2026-08-27T16:52:08.525741+00:00", "last_trade_timestamp": "2026-08-27T16:50:54.450005+00:00", "change_percent_24h": 0.361237, "asset_class": "etf"},
-    "XLK": {"bid": 188.05, "ask": 188.06, "bid_size": 100.0, "ask_size": 300.0, "timestamp": "2026-08-27T16:52:08.571492+00:00", "last_trade_timestamp": "2026-08-27T16:51:58.348087+00:00", "change_percent_24h": 2.81848, "asset_class": "etf"},
-    "XLF": {"bid": 58.06, "ask": 58.07, "bid_size": 3200.0, "ask_size": 16300.0, "timestamp": "2026-08-27T16:52:08.515353+00:00", "last_trade_timestamp": "2026-08-27T16:51:46.752631+00:00", "change_percent_24h": -0.32618, "asset_class": "etf"},
-    "XLE": {"bid": 62.17, "ask": 62.18, "bid_size": 3800.0, "ask_size": 5300.0, "timestamp": "2026-08-27T16:52:07.614580+00:00", "last_trade_timestamp": "2026-08-27T16:51:45.027559+00:00", "change_percent_24h": -0.408457, "asset_class": "etf"},
-    "XLV": {"bid": 172.49, "ask": 172.52, "bid_size": 700.0, "ask_size": 500.0, "timestamp": "2026-08-27T16:52:08.102158+00:00", "last_trade_timestamp": "2026-08-27T16:51:02.124176+00:00", "change_percent_24h": -0.622263, "asset_class": "etf"},
-    "SLV": {"bid": 62.74, "ask": 62.76, "bid_size": 1900.0, "ask_size": 900.0, "timestamp": "2026-08-27T16:52:08.001409+00:00", "last_trade_timestamp": "2026-08-27T16:50:21.531467+00:00", "change_percent_24h": 1.744847, "asset_class": "etf"},
-    "GDX": {"bid": 103.92, "ask": 103.94, "bid_size": 400.0, "ask_size": 100.0, "timestamp": "2026-08-27T16:52:08.388271+00:00", "last_trade_timestamp": "2026-08-27T16:51:51.225018+00:00", "change_percent_24h": 1.390651, "asset_class": "etf"},
-    "TLT": {"bid": 83.17, "ask": 83.18, "bid_size": 7300.0, "ask_size": 8800.0, "timestamp": "2026-08-27T16:52:08.101423+00:00", "last_trade_timestamp": "2026-08-27T16:51:39.611620+00:00", "change_percent_24h": -0.150087, "asset_class": "etf"},
-    "HYG": {"bid": 79.9, "ask": 79.91, "bid_size": 14700.0, "ask_size": 4200.0, "timestamp": "2026-08-27T16:52:08.069255+00:00", "last_trade_timestamp": "2026-08-27T16:52:04.530896+00:00", "change_percent_24h": 0.0, "asset_class": "etf"},
-    "LQD": {"bid": 106.77, "ask": 106.78, "bid_size": 5000.0, "ask_size": 6200.0, "timestamp": "2026-08-27T16:52:08.101559+00:00", "last_trade_timestamp": "2026-08-27T16:52:02.409771+00:00", "change_percent_24h": -0.023409, "asset_class": "etf"},
-    "EEM": {"bid": 67.52, "ask": 67.53, "bid_size": 5300.0, "ask_size": 4000.0, "timestamp": "2026-08-27T16:52:08.677846+00:00", "last_trade_timestamp": "2026-08-27T16:51:56.740445+00:00", "change_percent_24h": 0.550964, "asset_class": "etf"}
+    "BTC/USD": {"bid": 80314.7, "ask": 80338.386, "bid_size": 0.0010033, "ask_size": 0.001007, "timestamp": "2026-08-27T17:04:45.234809+00:00", "last_trade_timestamp": "2026-08-27T17:04:40.563874+00:00", "asset_class": "crypto"},
+    "ETH/USD": {"bid": 2519.675, "ask": 2519.95, "bid_size": 0.03318, "ask_size": 0.03341, "timestamp": "2026-08-27T17:04:35.020350+00:00", "last_trade_timestamp": "2026-08-27T17:02:35.877401+00:00", "asset_class": "crypto"},
+    "SOL/USD": {"bid": 108.828, "ask": 108.942, "bid_size": 0.954068, "ask_size": 0.94957, "timestamp": "2026-08-27T17:04:41.363378+00:00", "last_trade_timestamp": "2026-08-27T17:03:19.427617+00:00", "asset_class": "crypto"},
+    "SPY": {"bid": 772.02, "ask": 772.04, "bid_size": 160.0, "ask_size": 80.0, "timestamp": "2026-08-27T17:04:57.206809+00:00", "last_trade_timestamp": "2026-08-27T17:04:40.885190+00:00", "asset_class": "etf"},
+    "QQQ": {"bid": 720.3, "ask": 720.34, "bid_size": 400.0, "ask_size": 40.0, "timestamp": "2026-08-27T17:04:57.310592+00:00", "last_trade_timestamp": "2026-08-27T17:04:08.643717+00:00", "asset_class": "etf"},
+    "IWM": {"bid": 300.15, "ask": 300.18, "bid_size": 200.0, "ask_size": 1040.0, "timestamp": "2026-08-27T17:04:57.206741+00:00", "last_trade_timestamp": "2026-08-27T17:04:50.178883+00:00", "asset_class": "etf"},
+    "DIA": {"bid": 536.14, "ask": 536.24, "bid_size": 80.0, "ask_size": 280.0, "timestamp": "2026-08-27T17:04:57.186185+00:00", "last_trade_timestamp": "2026-08-27T17:04:22.430399+00:00", "asset_class": "etf"},
+    "XLK": {"bid": 188.29, "ask": 188.3, "bid_size": 500.0, "ask_size": 100.0, "timestamp": "2026-08-27T17:04:56.276020+00:00", "last_trade_timestamp": "2026-08-27T17:04:52.949279+00:00", "asset_class": "etf"},
+    "XLF": {"bid": 58.04, "ask": 58.05, "bid_size": 21700.0, "ask_size": 5000.0, "timestamp": "2026-08-27T17:04:57.177083+00:00", "last_trade_timestamp": "2026-08-27T17:04:27.861441+00:00", "asset_class": "etf"},
+    "XLE": {"bid": 62.16, "ask": 62.17, "bid_size": 2500.0, "ask_size": 5000.0, "timestamp": "2026-08-27T17:04:57.208943+00:00", "last_trade_timestamp": "2026-08-27T17:04:57.054916+00:00", "asset_class": "etf"},
+    "XLV": {"bid": 172.2, "ask": 172.22, "bid_size": 100.0, "ask_size": 600.0, "timestamp": "2026-08-27T17:04:56.011931+00:00", "last_trade_timestamp": "2026-08-27T17:04:46.559068+00:00", "asset_class": "etf"},
+    "GLD": {"bid": 423.01, "ask": 423.06, "bid_size": 40.0, "ask_size": 40.0, "timestamp": "2026-08-27T17:04:57.214458+00:00", "last_trade_timestamp": "2026-08-27T17:04:29.785186+00:00", "asset_class": "etf"},
+    "SLV": {"bid": 62.91, "ask": 62.92, "bid_size": 300.0, "ask_size": 1500.0, "timestamp": "2026-08-27T17:04:57.180727+00:00", "last_trade_timestamp": "2026-08-27T17:04:46.139505+00:00", "asset_class": "etf"},
+    "GDX": {"bid": 103.92, "ask": 103.93, "bid_size": 100.0, "ask_size": 400.0, "timestamp": "2026-08-27T17:04:57.181489+00:00", "last_trade_timestamp": "2026-08-27T17:04:53.597843+00:00", "asset_class": "etf"},
+    "TLT": {"bid": 83.18, "ask": 83.19, "bid_size": 900.0, "ask_size": 7900.0, "timestamp": "2026-08-27T17:04:57.328811+00:00", "last_trade_timestamp": "2026-08-27T17:04:27.478260+00:00", "asset_class": "etf"},
+    "HYG": {"bid": 79.91, "ask": 79.92, "bid_size": 12000.0, "ask_size": 7800.0, "timestamp": "2026-08-27T17:04:55.828169+00:00", "last_trade_timestamp": "2026-08-27T17:04:56.267832+00:00", "asset_class": "etf"},
+    "LQD": {"bid": 106.77, "ask": 106.78, "bid_size": 500.0, "ask_size": 9000.0, "timestamp": "2026-08-27T17:04:57.045286+00:00", "last_trade_timestamp": "2026-08-27T17:04:55.828714+00:00", "asset_class": "etf"},
+    "EEM": {"bid": 67.57, "ask": 67.58, "bid_size": 7100.0, "ask_size": 2500.0, "timestamp": "2026-08-27T17:04:57.258342+00:00", "last_trade_timestamp": "2026-08-27T17:04:14.050140+00:00", "asset_class": "etf"},
+    "USO": {"bid": 128.76, "ask": 128.79, "bid_size": 100.0, "ask_size": 100.0, "timestamp": "2026-08-27T17:04:57.129528+00:00", "last_trade_timestamp": "2026-08-27T17:04:54.793271+00:00", "asset_class": "etf"}
   },
   "observability": {
     "paper_trading_only": true,
     "feeds": {"crypto": "us", "equity": "iex"},
     "requested_symbols": {"crypto": ["BTC/USD", "ETH/USD", "SOL/USD"], "equity": ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "SLV", "GDX", "TLT", "HYG", "LQD", "EEM", "USO"]},
-    "accepted_symbols": {"crypto": ["BTC/USD", "SOL/USD"], "equity": ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "SLV", "GDX", "TLT", "HYG", "LQD", "EEM"]},
-    "rejected_symbols": {
-      "crypto": {"ETH/USD": {"reason": "no_trade_or_traded_minute_bar_within_600s", "latest_trade_timestamp": "2026-08-27T16:38:00.260878+00:00"}},
-      "equity": {
-        "GLD": {"reason": "spread_exceeds_25_bps", "spread_bps": 246.436},
-        "USO": {"reason": "spread_exceeds_25_bps", "spread_bps": 244.619}
-      }
-    },
-    "coverage": {"crypto": {"requested": 3, "accepted": 2, "rejected": 1, "fraction": 0.6666666666666666}, "equity": {"requested": 16, "accepted": 14, "rejected": 2, "fraction": 0.875}},
+    "accepted_symbols": {"crypto": ["BTC/USD", "ETH/USD", "SOL/USD"], "equity": ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "SLV", "GDX", "TLT", "HYG", "LQD", "EEM", "USO"]},
+    "rejected_symbols": {"crypto": {}, "equity": {}},
+    "coverage": {"crypto": {"requested": 3, "accepted": 3, "rejected": 0, "fraction": 1.0}, "equity": {"requested": 16, "accepted": 16, "rejected": 0, "fraction": 1.0}},
     "freshness_limits_seconds": {"crypto_quote": 300, "crypto_trade_or_traded_minute_bar": 600, "etf_quote": 120, "future_timestamp_tolerance": 60},
     "max_spread_bps": 25.0,
     "validation_mode": "fail_closed",
-    "status": "partial"
+    "status": "ok"
   }
 }
