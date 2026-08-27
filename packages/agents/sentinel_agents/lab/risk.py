@@ -33,7 +33,11 @@ class RiskEngine:
             raise ValueError("stop_distance_pct must be positive")
         equity = account.equity()
         risk_fraction = min(requested_risk_fraction, limits.hard_risk)
-        risk_budget = equity * risk_fraction
+        requested_risk_budget = equity * risk_fraction
+        current_stop_risk = self.current_stop_risk(account)
+        total_risk_cap = equity * limits.max_total_risk
+        remaining_total_risk = max(0.0, total_risk_cap - current_stop_risk)
+        risk_budget = min(requested_risk_budget, remaining_total_risk)
         notional_by_risk = risk_budget / stop_distance_pct
         notional_cap = equity * limits.max_notional
         if requested_notional_fraction is not None:
@@ -42,6 +46,18 @@ class RiskEngine:
         notional = min(notional_by_risk, notional_cap, gross_room, account.cash)
         risk_at_stop = notional * stop_distance_pct
         return RiskSizing(max(0.0, notional), max(0.0, risk_at_stop))
+
+    @staticmethod
+    def current_stop_risk(account: PaperAccount) -> float:
+        total = 0.0
+        for position in account.positions.values():
+            if position.initial_risk_at_stop is not None and position.initial_risk_at_stop > 0:
+                total += position.initial_risk_at_stop
+                continue
+            if position.entry_price <= 0 or position.quantity <= 0:
+                continue
+            total += abs(position.entry_price - position.stop_price) * position.quantity
+        return total
 
     def evaluate_protection(
         self,
