@@ -54,7 +54,9 @@ class DataQualityPolicy:
 
         if required_quantity is not None:
             book_size = quote.ask_size if side_is_buy else quote.bid_size
-            if book_size is not None and required_quantity > book_size * self.max_top_book_fraction:
+            if book_size is None:
+                return QualityResult(DataState.BLOCKED, "missing_top_book_liquidity")
+            if required_quantity > book_size * self.max_top_book_fraction:
                 return QualityResult(DataState.BLOCKED, "insufficient_top_book_liquidity")
 
         return QualityResult(DataState.OK, "ok")
