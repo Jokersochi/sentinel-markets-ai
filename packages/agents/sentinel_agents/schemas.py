@@ -7,7 +7,7 @@ user-facing formatters.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -62,7 +62,7 @@ class AgentOutput(StrictModel):
     limitations: list[str] = Field(default_factory=list)
     model_version: str | None = None
     prompt_version: str | None = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class QualityLabel(StrictModel):
@@ -95,4 +95,4 @@ class ReportOutput(StrictModel):
     agent_outputs: list[AgentOutput] = Field(default_factory=list)
     data_status: DataStatus = "unavailable"
     disclaimer: str = Field(min_length=1)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
