@@ -10,6 +10,7 @@ on:
       - ".github/workflows/paper-pilot.yml"
       - "apps/api/app/workers/paper_runtime.py"
       - "apps/api/app/workers/paper_report.py"
+      - "apps/api/app/workers/paper_report_partition.py"
       - "apps/api/app/core/config.py"
       - "packages/agents/sentinel_agents/lab/**"
       - "packages/agents/sentinel_agents/runtime/**"
@@ -98,6 +99,11 @@ jobs:
           --equity-snapshot "${PAPER_EQUITY_SNAPSHOT_PATH}"
           --output "${PAPER_STATE_DIR}/summary.json"
 
+      - name: Partition main and research scoreboards
+        run: >-
+          uv run python -m app.workers.paper_report_partition
+          --input "${PAPER_STATE_DIR}/summary.json"
+
       - name: Publish latest paper state
         shell: bash
         run: |
@@ -128,6 +134,8 @@ jobs:
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Equity data fallback: paper-market-data snapshot" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Main scoreboard: v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Research scoreboard: v3.0 through v3.4" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
           echo '```json' >> "${GITHUB_STEP_SUMMARY}"
           cat "${PAPER_STATE_DIR}/summary.json" >> "${GITHUB_STEP_SUMMARY}"
