@@ -26,6 +26,20 @@ def _history(symbol: str, prices: list[float]) -> list[MarketObservation]:
     ]
 
 
+def _quote(symbol: str, *, bid: float, ask: float) -> MarketQuote:
+    return MarketQuote(
+        symbol=symbol,
+        asset_class=AssetClass.CRYPTO,
+        timestamp=NOW,
+        bid=bid,
+        ask=ask,
+        bid_size=100.0,
+        ask_size=100.0,
+        market_open=True,
+        last_trade_timestamp=NOW,
+    )
+
+
 def test_quantconnect_momentum_picks_clear_positive_leader() -> None:
     features = [
         MarketFeatures(
@@ -116,3 +130,45 @@ def test_hummingbot_scout_never_fakes_market_maker_fill() -> None:
     assert decision.version == "v3.4"
     assert decision.action is Action.HOLD
     assert decision.reason == "mm_passive_fill_model_required"
+
+
+def test_cost_aware_variant_rejects_edge_that_does_not_cover_round_trip_cost() -> None:
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        score=0.80,
+        trend_score=0.80,
+        confirmations=3,
+        atr_pct=0.003,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.cost_aware_anti_overtrading(
+        {"BTC/USD": feature},
+        {"BTC/USD": _quote("BTC/USD", bid=100.0, ask=100.05)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.5"
+    assert decision.action is Action.HOLD
+    assert decision.reason == "cost_aware_no_edge"
+
+
+def test_cost_aware_variant_opens_only_high_conviction_cost_covered_trade() -> None:
+    feature = MarketFeatures(
+        symbol="SOL/USD",
+        regime=Regime.TREND,
+        score=0.90,
+        trend_score=0.90,
+        confirmations=3,
+        atr_pct=0.010,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.cost_aware_anti_overtrading(
+        {"SOL/USD": feature},
+        {"SOL/USD": _quote("SOL/USD", bid=100.0, ask=100.02)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.5"
+    assert decision.action is Action.OPEN
+    assert decision.symbol == "SOL/USD"
+    assert decision.notional_fraction == 0.18
+    assert decision.risk_fraction == 0.0020
