@@ -50,7 +50,24 @@ def quote(
 
 
 def test_all_strategy_versions_registered() -> None:
-    assert set(SPECS) == {"v2", "v2.1", "v2.2", "v2.3", "v2.4", "v2.5", "v2.6", "v2.7", "v2.8"}
+    assert set(SPECS) == {
+        "v2",
+        "v2.1",
+        "v2.2",
+        "v2.3",
+        "v2.4",
+        "v2.5",
+        "v2.6",
+        "v2.7",
+        "v2.8",
+        "v3.0",
+        "v3.1",
+        "v3.2",
+        "v3.3",
+        "v3.4",
+    }
+    assert all(SPECS[version].group == "main" for version in SPECS if version.startswith("v2"))
+    assert all(SPECS[version].group == "research" for version in SPECS if version.startswith("v3"))
 
 
 def test_quality_rejects_stale_crypto_quote() -> None:
