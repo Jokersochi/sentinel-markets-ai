@@ -9,6 +9,9 @@ def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("APP_VERSION", "9.9.9")
     monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
     monkeypatch.setenv("REDIS_URL", "redis://localhost:6380/1")
+    monkeypatch.setenv("POSTHOG_ENABLED", "true")
+    monkeypatch.setenv("POSTHOG_PROJECT_API_KEY", "phc_test_key")
+    monkeypatch.setenv("POSTHOG_HOST", "https://us.i.posthog.com")
 
     settings = Settings()
 
@@ -18,6 +21,9 @@ def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
     assert settings.version == "9.9.9"
     assert settings.database_url == "postgresql://test:test@localhost:5432/test"
     assert settings.redis_url == "redis://localhost:6380/1"
+    assert settings.posthog_enabled is True
+    assert settings.posthog_project_api_key == "phc_test_key"
+    assert settings.posthog_host == "https://us.i.posthog.com"
 
 
 def test_settings_can_be_constructed_by_field_name() -> None:
@@ -47,3 +53,10 @@ def test_settings_database_url_default() -> None:
 def test_settings_debug_default() -> None:
     settings = Settings(environment="test")
     assert settings.debug is False
+
+
+def test_posthog_is_disabled_by_default() -> None:
+    settings = Settings(environment="test")
+
+    assert settings.posthog_enabled is False
+    assert settings.posthog_project_api_key is None
