@@ -14,6 +14,7 @@ on:
       - "apps/api/app/workers/paper_runtime.py"
       - "apps/api/app/workers/paper_report.py"
       - "apps/api/app/workers/paper_report_partition.py"
+      - "apps/api/app/workers/paper_snapshot_freshness.py"
       - "apps/api/app/core/config.py"
       - "packages/agents/sentinel_agents/lab/**"
       - "packages/agents/sentinel_agents/runtime/**"
@@ -39,6 +40,8 @@ jobs:
       TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
       PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "900"
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
+      PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS: "120"
+      PAPER_SNAPSHOT_MIN_FRESH_ETFS: "12"
 
     steps:
       - name: Checkout main
@@ -74,20 +77,60 @@ jobs:
             echo "No paper-state branch yet; starting a fresh virtual account"
           fi
 
-      - name: Restore latest equity snapshot
+      - name: Restore synchronized equity snapshot
         shell: bash
         run: |
           set -euo pipefail
           SNAPSHOT_PATH="${PAPER_STATE_DIR}/market_snapshot.json"
           echo "PAPER_EQUITY_SNAPSHOT_PATH=${SNAPSHOT_PATH}" >> "${GITHUB_ENV}"
+          echo "PAPER_SNAPSHOT_SYNC_STATUS=missing" >> "${GITHUB_ENV}"
 
-          if git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
-            git fetch --depth=1 origin paper-market-data
-            git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
-            echo "Restored equity snapshot from paper-market-data"
-          else
+          write_missing_snapshot() {
             printf '%s\n' '{"schema_version":1,"generated_at":null,"market_open":false,"source":"missing_snapshot","quotes":{}}' > "${SNAPSHOT_PATH}"
-            echo "No paper-market-data branch; equity quotes will fail closed"
+          }
+
+          fetch_snapshot() {
+            git fetch --force --depth=1 origin paper-market-data
+            git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
+          }
+
+          if ! git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
+            write_missing_snapshot
+            echo "::warning::No paper-market-data branch; equity quotes will fail closed"
+            exit 0
+          fi
+
+          max_attempts=1
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" ]]; then
+            # The external Alpaca bridge runs immediately before the hourly PAPER cycle.
+            # Poll briefly so GitHub does not race the force-updated handoff branch.
+            max_attempts=19
+          fi
+
+          ready=false
+          for attempt in $(seq 1 "${max_attempts}"); do
+            if ! fetch_snapshot; then
+              echo "::warning::Could not fetch paper-market-data on attempt ${attempt}"
+            elif uv run python -m app.workers.paper_snapshot_freshness \
+              --snapshot "${SNAPSHOT_PATH}" \
+              --max-age-seconds "${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}" \
+              --min-fresh-equity-quotes "${PAPER_SNAPSHOT_MIN_FRESH_ETFS}"; then
+              ready=true
+              break
+            fi
+
+            if [[ "${attempt}" -lt "${max_attempts}" ]]; then
+              sleep 10
+            fi
+          done
+
+          if [[ "${ready}" == "true" ]]; then
+            echo "PAPER_SNAPSHOT_SYNC_STATUS=fresh" >> "${GITHUB_ENV}"
+            echo "Using a synchronized real-market snapshot"
+          else
+            echo "PAPER_SNAPSHOT_SYNC_STATUS=stale_fail_closed" >> "${GITHUB_ENV}"
+            echo "::warning::No <=${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s snapshot became ready; continuing fail-closed"
+            test -s "${SNAPSHOT_PATH}" || write_missing_snapshot
           fi
 
       - name: Run one paper cycle
@@ -136,7 +179,8 @@ jobs:
           echo "- Mode: paper only" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Equity data fallback: paper-market-data snapshot" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Market snapshot handoff: ${PAPER_SNAPSHOT_SYNC_STATUS}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Entry freshness target: <= ${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Main scoreboard: v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Research scoreboard: v3.0 through v3.5" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
