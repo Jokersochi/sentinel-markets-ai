@@ -8,6 +8,8 @@ on:
     branches: ["main"]
     paths:
       - ".github/workflows/paper-pilot.yml"
+      - ".github/workflows/paper-market-snapshot.yml"
+      - "scripts/refresh_paper_market_snapshot.py"
       - "apps/api/app/workers/paper_runtime.py"
       - "apps/api/app/workers/paper_report.py"
       - "apps/api/app/core/config.py"

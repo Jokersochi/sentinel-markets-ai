@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "2 * * * *"
   workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/paper-market-snapshot.yml"
+      - "scripts/refresh_paper_market_snapshot.py"
+      - "packages/data_providers/sentinel_data/alpaca_snapshot.py"
 
 permissions:
   contents: write
