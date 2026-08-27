@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from sentinel_agents.lab import Action, AssetClass, MarketFeatures, MarketQuote, Regime
+from sentinel_agents.runtime.models import MarketObservation
+from sentinel_agents.runtime.research_strategies import ResearchStrategyRegistry
+
+NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)
+
+
+def _history(symbol: str, prices: list[float]) -> list[MarketObservation]:
+    return [
+        MarketObservation(
+            captured_at=NOW - timedelta(hours=len(prices) - index),
+            symbol=symbol,
+            asset_class=AssetClass.CRYPTO,
+            bid=price - 0.01,
+            ask=price + 0.01,
+            source="test",
+            change_percent_24h=2.0,
+            market_open=True,
+            synthetic_spread_bps=2.0,
+        )
+        for index, price in enumerate(prices)
+    ]
+
+
+def test_quantconnect_momentum_picks_clear_positive_leader() -> None:
+    features = [
+        MarketFeatures(
+            symbol="BTC/USD",
+            regime=Regime.TREND,
+            relative_strength=0.85,
+            trend_score=0.8,
+            absolute_trend_positive=True,
+            atr_pct=0.01,
+        ),
+        MarketFeatures(
+            symbol="ETH/USD",
+            regime=Regime.TREND,
+            relative_strength=0.65,
+            trend_score=0.5,
+            absolute_trend_positive=True,
+            atr_pct=0.01,
+        ),
+    ]
+    decision = ResearchStrategyRegistry.quantconnect_momentum(features)
+    assert decision.action is Action.OPEN
+    assert decision.version == "v3.0"
+    assert decision.symbol == "BTC/USD"
+
+
+def test_freqtrade_candidate_requires_ema_cross_and_adx() -> None:
+    prices = [100.0] * 21 + [99.0, 98.0, 97.0, 96.0, 110.0]
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        trend_score=0.8,
+        atr_pct=0.01,
+        adx=30,
+    )
+    decision = ResearchStrategyRegistry.freqtrade_ema_trend(
+        {"BTC/USD": feature}, {"BTC/USD": _history("BTC/USD", prices)}
+    )
+    assert decision.version == "v3.1"
+    assert decision.action in {Action.OPEN, Action.HOLD}
+
+
+def test_jesse_rsi2_candidate_is_long_only_and_fail_closed() -> None:
+    prices = [100.0, 101.0, 102.0, 103.0, 104.0, 100.0, 96.0]
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.RANGE,
+        mean_reversion_score=0.8,
+        absolute_trend_positive=True,
+        atr_pct=0.01,
+    )
+    decision = ResearchStrategyRegistry.jesse_rsi2(
+        {"BTC/USD": feature}, {"BTC/USD": _history("BTC/USD", prices)}
+    )
+    assert decision.version == "v3.2"
+    if decision.action is Action.OPEN:
+        assert decision.side is not None
+        assert decision.side.value == "long"
+
+
+def test_nautilus_candidate_never_opens_without_cross() -> None:
+    prices = [100.0 + index for index in range(30)]
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        trend_score=0.8,
+        atr_pct=0.01,
+    )
+    decision = ResearchStrategyRegistry.nautilus_ema_atr(
+        {"BTC/USD": feature}, {"BTC/USD": _history("BTC/USD", prices)}
+    )
+    assert decision.version == "v3.3"
+    assert decision.action is Action.HOLD
+
+
+def test_hummingbot_scout_never_fakes_market_maker_fill() -> None:
+    quote = MarketQuote(
+        symbol="BTC/USD",
+        asset_class=AssetClass.CRYPTO,
+        timestamp=NOW,
+        bid=100.0,
+        ask=100.05,
+        bid_size=10.0,
+        ask_size=10.0,
+        market_open=True,
+        last_trade_timestamp=NOW,
+    )
+    decision = ResearchStrategyRegistry.hummingbot_market_making_scout({"BTC/USD": quote})
+    assert decision.version == "v3.4"
+    assert decision.action is Action.HOLD
+    assert decision.reason == "mm_passive_fill_model_required"

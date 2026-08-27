@@ -21,6 +21,7 @@ from .exits import should_exit_position
 from .features import FeatureBuilder
 from .market_data import MarketDataGateway
 from .models import MarketObservation, RuntimeInstrument, RuntimeRunSummary
+from .research_strategies import ResearchStrategyRegistry
 from .store import RuntimeStore
 from .trailing import trailing_stop_adjustment
 from .v28 import V28_MAX_POSITIONS, next_global_rotation_decision
@@ -386,7 +387,7 @@ class PaperRuntime:
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
         eth = features.get("ETH/USD")
         pair_first = self._pair_feature(features, histories)
-        return {
+        decisions = {
             "v2": StrategyRegistry.control(_best(control, "score")),
             "v2.1": StrategyRegistry.balanced(_best(values, "score")),
             "v2.2": StrategyRegistry.trend(_best(values, "trend_score")),
@@ -400,7 +401,13 @@ class PaperRuntime:
             ),
             "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=quotes),
             "v2.8": next_global_rotation_decision(values, held_symbols=v28_held_symbols or set()),
+            "v3.0": ResearchStrategyRegistry.quantconnect_momentum(values),
+            "v3.1": ResearchStrategyRegistry.freqtrade_ema_trend(features, histories),
+            "v3.2": ResearchStrategyRegistry.jesse_rsi2(features, histories),
+            "v3.3": ResearchStrategyRegistry.nautilus_ema_atr(features, histories),
+            "v3.4": ResearchStrategyRegistry.hummingbot_market_making_scout(quotes),
         }
+        return decisions
 
 
 def _best(features: list[MarketFeatures], attribute: str) -> MarketFeatures:
