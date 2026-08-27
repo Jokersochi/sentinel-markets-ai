@@ -1,7 +1,6 @@
 """Regression tests for strict agent/report contracts."""
 
 import pytest
-
 from sentinel_agents.schemas import AgentOutput, QualityLabel, ReportOutput
 
 
