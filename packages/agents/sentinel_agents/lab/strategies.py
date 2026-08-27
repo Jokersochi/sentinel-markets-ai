@@ -21,6 +21,7 @@ class StrategySpec:
     version: str
     name: str
     limits: RiskLimits
+    group: str = "main"
 
 
 SPECS: dict[str, StrategySpec] = {
@@ -68,6 +69,36 @@ SPECS: dict[str, StrategySpec] = {
         "v2.8",
         "global_rotation",
         RiskLimits(0.0025, 0.0040, 0.25, 0.60, 0.010, 0.015, 0.040, 0.060),
+    ),
+    "v3.0": StrategySpec(
+        "v3.0",
+        "qc_inspired_momentum_rotation",
+        RiskLimits(0.0025, 0.0035, 0.25, 0.50, 0.010, 0.0125, 0.035, 0.050),
+        "research",
+    ),
+    "v3.1": StrategySpec(
+        "v3.1",
+        "freqtrade_inspired_ema_adx",
+        RiskLimits(0.0025, 0.0035, 0.20, 0.40, 0.010, 0.0125, 0.035, 0.050),
+        "research",
+    ),
+    "v3.2": StrategySpec(
+        "v3.2",
+        "jesse_inspired_rsi2",
+        RiskLimits(0.0020, 0.0030, 0.15, 0.30, 0.008, 0.010, 0.030, 0.045),
+        "research",
+    ),
+    "v3.3": StrategySpec(
+        "v3.3",
+        "nautilus_inspired_ema_atr",
+        RiskLimits(0.0020, 0.0030, 0.20, 0.40, 0.010, 0.0125, 0.035, 0.050),
+        "research",
+    ),
+    "v3.4": StrategySpec(
+        "v3.4",
+        "hummingbot_mm_readiness_scout",
+        RiskLimits(0.0010, 0.0015, 0.10, 0.10, 0.003, 0.010, 0.025, 0.040),
+        "research",
     ),
 }
 
