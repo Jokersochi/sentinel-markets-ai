@@ -1,7 +1,9 @@
 """Regression tests for strict agent/report contracts."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sentinel_agents.schemas import AgentOutput, QualityLabel, ReportOutput
+from sentinel_agents.schemas import AgentOutput, EvidenceItem, QualityLabel, ReportOutput
 
 
 def make_agent(**overrides: object) -> AgentOutput:
@@ -55,6 +57,18 @@ def test_agent_output_default_collections_are_not_shared() -> None:
     assert first.evidence is not second.evidence
 
 
+def test_evidence_rejects_impossible_freshness_window() -> None:
+    observed_at = datetime.now(UTC)
+    with pytest.raises(ValueError):
+        EvidenceItem(
+            kind="market_data",
+            source="fixture",
+            value="100",
+            observed_at=observed_at,
+            stale_after=observed_at - timedelta(seconds=1),
+        )
+
+
 def test_report_output_requires_non_empty_disclaimer() -> None:
     with pytest.raises(ValueError):
         ReportOutput(
@@ -67,6 +81,21 @@ def test_report_output_requires_non_empty_disclaimer() -> None:
             summary="Mixed evidence.",
             data_status="fixture",
             disclaimer="",
+        )
+
+
+def test_report_output_enforces_quality_confidence_cap() -> None:
+    with pytest.raises(ValueError):
+        ReportOutput(
+            asset="BTC",
+            asset_type="crypto",
+            stance="constructive",
+            confidence=0.8,
+            risk_score=50,
+            quality_label=make_quality(confidence_cap=0.6),
+            summary="Constructive evidence, but confidence must remain capped.",
+            data_status="current",
+            disclaimer="Not individual investment advice.",
         )
 
 
