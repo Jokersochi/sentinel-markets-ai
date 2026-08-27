@@ -36,7 +36,10 @@ class SnapshotEquityProvider:
         quotes = payload.get("quotes")
         if not isinstance(quotes, dict):
             raise ValueError("market snapshot quotes must be an object")
-        item = quotes.get(symbol.upper())
+        lookup_symbol = symbol.upper()
+        item = quotes.get(lookup_symbol)
+        if not isinstance(item, dict) and "/" not in lookup_symbol:
+            item = quotes.get(f"{lookup_symbol}/USD")
         if not isinstance(item, dict):
             raise ValueError(f"market snapshot missing symbol: {symbol}")
 
@@ -72,7 +75,7 @@ class SnapshotEquityProvider:
         if not isinstance(source, str) or not source:
             source = "market_snapshot"
         return MarketQuote(
-            symbol=symbol.upper(),
+            symbol=lookup_symbol,
             price=midpoint,
             source=source,
             change_percent_24h=change_percent_24h,
