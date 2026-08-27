@@ -244,6 +244,7 @@ class PaperRuntime:
             histories,
             started_at,
             v28_held_symbols=set(accounts["v2.8"].positions),
+            commission_rate=engine.broker.commission_rate,
         )
 
         for version, decision in decisions.items():
@@ -382,6 +383,7 @@ class PaperRuntime:
         now: datetime,
         *,
         v28_held_symbols: set[str] | None = None,
+        commission_rate: float = 0.001,
     ) -> dict[str, StrategyDecision]:
         values = list(features.values())
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
@@ -406,6 +408,11 @@ class PaperRuntime:
             "v3.2": ResearchStrategyRegistry.jesse_rsi2(features, histories),
             "v3.3": ResearchStrategyRegistry.nautilus_ema_atr(features, histories),
             "v3.4": ResearchStrategyRegistry.hummingbot_market_making_scout(quotes),
+            "v3.5": ResearchStrategyRegistry.cost_aware_anti_overtrading(
+                features,
+                quotes,
+                commission_rate=commission_rate,
+            ),
         }
         return decisions
 
