@@ -116,7 +116,7 @@ jobs:
           git rm -rf . >/dev/null 2>&1 || true
           git clean -fdx >/dev/null 2>&1 || true
           cp "${PUBLISH_DIR}/paper.db" ./paper.db
-          cp "${PAPER_STATE_DIR}/summary.json" ./summary.json
+          cp "${PUBLISH_DIR}/summary.json" ./summary.json
           git add paper.db summary.json
           git commit -m "paper: persist run ${GITHUB_RUN_ID}"
           git push --force origin HEAD:paper-state
