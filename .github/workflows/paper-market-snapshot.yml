@@ -31,35 +31,44 @@ jobs:
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
 
     steps:
+      - name: Check Alpaca credentials
+        id: credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${APCA_API_KEY_ID}" && -n "${APCA_API_SECRET_KEY}" ]]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+            echo "Alpaca GitHub credentials are configured"
+          else
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Alpaca GitHub credentials are absent; leaving paper-market-data untouched. The external real-market bridge remains the canonical handoff."
+          fi
+
       - name: Checkout main
+        if: steps.credentials.outputs.available == 'true'
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Set up Python
+        if: steps.credentials.outputs.available == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Install uv
+        if: steps.credentials.outputs.available == 'true'
         run: python -m pip install --upgrade pip uv
 
       - name: Install dependencies
+        if: steps.credentials.outputs.available == 'true'
         run: uv sync --no-install-project
 
       - name: Refresh fail-closed Alpaca IEX snapshot
+        if: steps.credentials.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${APCA_API_KEY_ID}" || {
-            echo "::error::Missing APCA_API_KEY_ID; refusing to publish paper-market-data."
-            exit 1
-          }
-          test -n "${APCA_API_SECRET_KEY}" || {
-            echo "::error::Missing APCA_API_SECRET_KEY; refusing to publish paper-market-data."
-            exit 1
-          }
-
           SNAPSHOT_DIR="${RUNNER_TEMP}/sentinel-paper-market-data"
           mkdir -p "${SNAPSHOT_DIR}"
           echo "SNAPSHOT_PATH=${SNAPSHOT_DIR}/market_snapshot.json" >> "${GITHUB_ENV}"
@@ -69,6 +78,7 @@ jobs:
             --max-spread-bps "${PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS}"
 
       - name: Publish paper-market-data handoff
+        if: steps.credentials.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -89,14 +99,24 @@ jobs:
           git push --force origin HEAD:paper-market-data
 
       - name: Write snapshot observability summary
+        if: always()
         shell: bash
+        env:
+          CREDENTIALS_AVAILABLE: ${{ steps.credentials.outputs.available }}
         run: |
           echo "## Sentinel paper-market-data refresh" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Source: Alpaca market-data IEX feed only" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Trading orders: none; this workflow calls only clock and stock snapshot endpoints" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Handoff branch: paper-market-data" >> "${GITHUB_STEP_SUMMARY}"
-          echo "" >> "${GITHUB_STEP_SUMMARY}"
-          echo '```json' >> "${GITHUB_STEP_SUMMARY}"
-          cat "${SNAPSHOT_PATH}" >> "${GITHUB_STEP_SUMMARY}"
-          echo '```' >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Trading orders: none" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Validation mode: fail closed" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "${CREDENTIALS_AVAILABLE}" == "true" ]]; then
+            echo "- Source: Alpaca market-data IEX feed" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Handoff branch: paper-market-data" >> "${GITHUB_STEP_SUMMARY}"
+            echo "" >> "${GITHUB_STEP_SUMMARY}"
+            echo '```json' >> "${GITHUB_STEP_SUMMARY}"
+            cat "${SNAPSHOT_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+            echo '```' >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "- GitHub Alpaca credentials: not configured" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Action: no snapshot published; existing handoff was not overwritten" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Canonical producer: external Alpaca real-market bridge" >> "${GITHUB_STEP_SUMMARY}"
+          fi
