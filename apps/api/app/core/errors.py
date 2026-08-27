@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import HTTP_405_METHOD_NOT_ALLOWED
 
+from app.core.analytics import Analytics
 from app.schemas.system import ErrorEnvelope, ErrorPayload
 
 
@@ -47,7 +48,16 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        analytics = getattr(request.app.state, "analytics", None)
+        if isinstance(analytics, Analytics):
+            analytics.capture_exception(
+                exc,
+                properties={
+                    "request_method": request.method,
+                    "request_path": request.url.path,
+                },
+            )
         return error_response(
             status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
             code="internal_server_error",
