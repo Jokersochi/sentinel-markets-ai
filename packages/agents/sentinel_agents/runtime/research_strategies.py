@@ -162,6 +162,67 @@ class ResearchStrategyRegistry:
             reason="mm_passive_fill_model_required",
         )
 
+    @staticmethod
+    def cost_aware_anti_overtrading(
+        features: Mapping[str, MarketFeatures],
+        quotes: Mapping[str, MarketQuote],
+        *,
+        commission_rate: float,
+    ) -> StrategyDecision:
+        """High-conviction research variant of v2.1/v2.5.
+
+        The expected-move proxy is deliberately conservative and is not a price forecast.
+        It is used only to reject trades whose ATR-scaled opportunity is too small relative
+        to the modeled round-trip spread plus commissions.
+        """
+        candidates: list[tuple[float, float, MarketFeatures, Side]] = []
+        for symbol, feature in features.items():
+            quote = quotes.get(symbol)
+            if quote is None or feature.atr_pct is None:
+                continue
+            if not feature.feature_flags.get("reliable", True):
+                continue
+            if feature.regime in {Regime.STRESS, Regime.MIXED}:
+                continue
+            magnitude = abs(feature.score)
+            if magnitude < 0.60 or feature.confirmations < 2:
+                continue
+
+            expected_move_pct = _expected_move_proxy_pct(feature)
+            round_trip_cost_pct = quote.spread_pct + 2.0 * commission_rate
+            if round_trip_cost_pct <= 0:
+                continue
+            cost_multiple = expected_move_pct / round_trip_cost_pct
+            if cost_multiple < 1.75:
+                continue
+
+            side = Side.LONG if feature.score > 0 else Side.SHORT
+            ranking_score = magnitude * cost_multiple
+            candidates.append((ranking_score, cost_multiple, feature, side))
+
+        if not candidates:
+            return StrategyDecision("v3.5", Action.HOLD, reason="cost_aware_no_edge")
+
+        _, cost_multiple, feature, side = max(candidates, key=lambda item: item[0])
+        return StrategyDecision(
+            "v3.5",
+            Action.OPEN,
+            feature.symbol,
+            side,
+            min(cost_multiple / 3.0, 1.0),
+            f"cost_aware_edge_{cost_multiple:.2f}x",
+            max((feature.atr_pct or 0.01) * 1.8, 0.0025),
+            0.0020,
+            0.18,
+        )
+
+
+def _expected_move_proxy_pct(feature: MarketFeatures) -> float:
+    if feature.atr_pct is None:
+        return 0.0
+    conviction = max(0.75, min(1.25, abs(feature.score) + 0.25))
+    return feature.atr_pct * conviction
+
 
 def _ema_cross(history: list[MarketObservation], *, fast: int, slow: int) -> int:
     prices = [item.midpoint for item in history]

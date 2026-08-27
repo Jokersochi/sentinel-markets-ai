@@ -100,6 +100,12 @@ SPECS: dict[str, StrategySpec] = {
         RiskLimits(0.0010, 0.0015, 0.10, 0.10, 0.003, 0.010, 0.025, 0.040),
         "research",
     ),
+    "v3.5": StrategySpec(
+        "v3.5",
+        "cost_aware_anti_overtrading",
+        RiskLimits(0.0020, 0.0025, 0.18, 0.18, 0.006, 0.010, 0.030, 0.040),
+        "research",
+    ),
 }
 
 
