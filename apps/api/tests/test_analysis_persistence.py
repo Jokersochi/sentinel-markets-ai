@@ -52,7 +52,7 @@ async def test_analysis_job_idempotency_key_is_unique(db_session: AsyncSession) 
 
 @pytest.mark.asyncio
 async def test_validated_agent_and_report_payloads_persist(db_session: AsyncSession) -> None:
-    asset, job = await create_job(db_session)
+    _, job = await create_job(db_session)
     agent_output = AgentOutput(
         agent_name="price_agent",
         asset="BTC",
@@ -65,7 +65,7 @@ async def test_validated_agent_and_report_payloads_persist(db_session: AsyncSess
         model_version="mock-v1",
         prompt_version="price-v1",
     )
-    agent_record = AnalysisPersistenceService.add_agent_output(
+    agent_record = await AnalysisPersistenceService.add_agent_output(
         db_session,
         job_id=job.id,
         output=agent_output,
@@ -92,11 +92,9 @@ async def test_validated_agent_and_report_payloads_persist(db_session: AsyncSess
         data_status="fixture",
         disclaimer="Not individual investment advice.",
     )
-    report = AnalysisPersistenceService.add_report(
+    report = await AnalysisPersistenceService.add_report(
         db_session,
         job_id=job.id,
-        owner_subject="user-1",
-        asset_id=asset.id,
         output=report_output,
     )
     await db_session.flush()
@@ -105,8 +103,37 @@ async def test_validated_agent_and_report_payloads_persist(db_session: AsyncSess
     assert agent_record.output_json["model_version"] == "mock-v1"
     assert report.id is not None
     assert report.owner_subject == "user-1"
+    assert report.asset_id == job.asset_id
     assert report.output_json["quality_label"]["confidence_cap"] == 0.6
     assert report.disclaimer == "Not individual investment advice."
+
+
+@pytest.mark.asyncio
+async def test_report_identity_must_match_referenced_job(db_session: AsyncSession) -> None:
+    _, job = await create_job(db_session)
+    mismatched = ReportOutput(
+        asset="ETH",
+        asset_type="crypto",
+        stance="neutral",
+        confidence=0.4,
+        risk_score=50,
+        quality_label=QualityLabel(
+            data_quality="medium",
+            agent_agreement=0.5,
+            event_risk="medium",
+            confidence_cap=0.5,
+        ),
+        summary="This payload must not be attached to a BTC job.",
+        data_status="fixture",
+        disclaimer="Not individual investment advice.",
+    )
+
+    with pytest.raises(ValueError, match="does not match its AnalysisJob"):
+        await AnalysisPersistenceService.add_report(
+            db_session,
+            job_id=job.id,
+            output=mismatched,
+        )
 
 
 @pytest.mark.asyncio
@@ -128,11 +155,9 @@ async def test_signal_public_hash_is_unique(db_session: AsyncSession) -> None:
         data_status="fixture",
         disclaimer="Not individual investment advice.",
     )
-    report = AnalysisPersistenceService.add_report(
+    report = await AnalysisPersistenceService.add_report(
         db_session,
         job_id=job.id,
-        owner_subject="user-1",
-        asset_id=asset.id,
         output=report_output,
     )
     await db_session.flush()
