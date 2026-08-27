@@ -2,14 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from sentinel_agents.lab import (
-    Action,
-    MarketFeatures,
-    MarketQuote,
-    Regime,
-    Side,
-    StrategyDecision,
-)
+from sentinel_agents.lab import Action, MarketFeatures, MarketQuote, Regime, Side, StrategyDecision
 
 from .models import MarketObservation
 
@@ -197,9 +190,7 @@ def _rsi(history: list[MarketObservation], *, period: int) -> float | None:
     prices = [item.midpoint for item in history]
     if len(prices) < period + 2:
         return None
-    changes = [
-        current - previous for previous, current in zip(prices, prices[1:], strict=False)
-    ]
+    changes = [current - previous for previous, current in zip(prices, prices[1:], strict=False)]
     recent = changes[-period:]
     gains = sum(max(change, 0.0) for change in recent) / period
     losses = sum(max(-change, 0.0) for change in recent) / period
