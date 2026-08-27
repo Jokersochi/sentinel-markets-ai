@@ -16,7 +16,7 @@ class _PostHogClient(Protocol):
 
     def capture(self, event: str, **kwargs: Any) -> str | None: ...
 
-    def capture_exception(self, exception: BaseException | None, **kwargs: Any) -> str | None: ...
+    def capture_exception(self, exception: Exception | None, **kwargs: Any) -> str | None: ...
 
     def shutdown(self) -> None: ...
 
@@ -96,7 +96,7 @@ class Analytics:
 
     def capture_exception(
         self,
-        exception: BaseException,
+        exception: Exception,
         *,
         properties: Mapping[str, object] | None = None,
     ) -> None:
