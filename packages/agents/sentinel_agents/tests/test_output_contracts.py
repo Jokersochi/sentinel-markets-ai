@@ -1,7 +1,6 @@
 """Regression tests for strict agent/report contracts."""
 
 import pytest
-from pydantic import ValidationError
 
 from sentinel_agents.schemas import AgentOutput, QualityLabel, ReportOutput
 
@@ -36,17 +35,17 @@ def make_quality(**overrides: object) -> QualityLabel:
 
 
 def test_agent_output_rejects_confidence_outside_unit_interval() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         make_agent(confidence=1.01)
 
 
 def test_agent_output_rejects_risk_outside_zero_to_one_hundred() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         make_agent(risk_score=101)
 
 
 def test_agent_output_forbids_unversioned_schema_drift() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         make_agent(unexpected_provider_field="must not persist silently")
 
 
@@ -58,7 +57,7 @@ def test_agent_output_default_collections_are_not_shared() -> None:
 
 
 def test_report_output_requires_non_empty_disclaimer() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         ReportOutput(
             asset="BTC",
             asset_type="crypto",
