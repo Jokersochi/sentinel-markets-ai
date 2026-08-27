@@ -1,12 +1,6 @@
-from __future__ import annotations
-
 from datetime import UTC, datetime
 
-from sentinel_agents.lab import (
-    AssetClass,
-    DataQualityPolicy,
-    MarketQuote,
-)
+from sentinel_agents.lab import AssetClass, DataQualityPolicy, MarketQuote
 
 
 NOW = datetime(2026, 8, 27, 15, 15, tzinfo=UTC)
