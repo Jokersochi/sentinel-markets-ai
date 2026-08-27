@@ -108,11 +108,13 @@ def normalize_provider_quote(
     quote = MarketQuote(
         symbol=instrument.symbol,
         asset_class=instrument.asset_class,
-        timestamp=now,
+        timestamp=provider_quote.timestamp or now,
         bid=bid,
         ask=ask,
+        bid_size=provider_quote.bid_size,
+        ask_size=provider_quote.ask_size,
         market_open=market_open,
-        last_trade_timestamp=now,
+        last_trade_timestamp=provider_quote.last_trade_timestamp,
     )
     observation = MarketObservation(
         captured_at=now,
