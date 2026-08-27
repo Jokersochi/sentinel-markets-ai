@@ -44,22 +44,38 @@ def build_runtime(
     settings: Settings, *, create_schema: bool = False
 ) -> tuple[PaperRuntime, DatabaseLedger, DatabaseRuntimeStore]:
     equity_provider: AsyncQuoteProvider | None = None
-    if settings.finnhub_api_key:
-        equity_provider = FinnhubProvider(settings.finnhub_api_key)
-        logger.info("paper runtime equity source: finnhub")
-    elif settings.twelve_data_api_key:
-        equity_provider = TwelveDataProvider(settings.twelve_data_api_key)
-        logger.info("paper runtime equity source: twelve_data")
-    elif settings.paper_equity_snapshot_path:
+    crypto_provider: AsyncQuoteProvider
+
+    if settings.paper_equity_snapshot_path:
+        snapshot_spread_pct = settings.paper_equity_snapshot_max_spread_bps / 10_000.0
         equity_provider = SnapshotEquityProvider(
             settings.paper_equity_snapshot_path,
-            max_age_seconds=settings.paper_equity_snapshot_max_age_seconds,
-            max_source_spread_pct=settings.paper_equity_snapshot_max_spread_bps / 10_000.0,
+            max_age_seconds=min(settings.paper_equity_snapshot_max_age_seconds, 120),
+            max_source_spread_pct=snapshot_spread_pct,
+            require_market_open=True,
         )
-        logger.info("paper runtime equity source: fail-closed snapshot bridge")
+        crypto_provider = SnapshotEquityProvider(
+            settings.paper_equity_snapshot_path,
+            max_age_seconds=300,
+            max_source_spread_pct=snapshot_spread_pct,
+            require_market_open=False,
+        )
+        logger.info("paper runtime market source: fail-closed executable snapshot bridge")
+    else:
+        crypto_provider = CoinGeckoProvider(settings.coingecko_api_key)
+        if settings.finnhub_api_key:
+            equity_provider = FinnhubProvider(settings.finnhub_api_key)
+            logger.info("paper runtime equity source: finnhub")
+        elif settings.twelve_data_api_key:
+            equity_provider = TwelveDataProvider(settings.twelve_data_api_key)
+            logger.info("paper runtime equity source: twelve_data")
+        logger.warning(
+            "paper runtime executable snapshot is not configured; crypto provider is context-only "
+            "for new entries because top-book liquidity is unavailable"
+        )
 
     gateway = CompositeMarketDataGateway(
-        crypto_provider=CoinGeckoProvider(settings.coingecko_api_key),
+        crypto_provider=crypto_provider,
         equity_provider=equity_provider,
         crypto_spread_bps=settings.paper_runtime_crypto_spread_bps,
         equity_spread_bps=settings.paper_runtime_equity_spread_bps,
