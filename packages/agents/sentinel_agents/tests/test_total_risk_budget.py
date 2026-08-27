@@ -28,7 +28,7 @@ def _position(*, symbol: str, initial_risk: float) -> Position:
 
 
 def test_size_position_respects_remaining_portfolio_stop_risk() -> None:
-    account = PaperAccount(version="v2.8")
+    account = PaperAccount(version="v2.8", cash=900.0)
     account.positions["BTC/USD"] = _position(symbol="BTC/USD", initial_risk=8.0)
 
     sizing = RiskEngine().size_position(
@@ -39,14 +39,14 @@ def test_size_position_respects_remaining_portfolio_stop_risk() -> None:
         requested_notional_fraction=0.25,
     )
 
-    # v2.8 max_total_risk is 1% of equity. With $8 already at stop,
-    # only about $2 of additional stop risk can be admitted.
-    assert sizing.risk_at_stop <= pytest.approx(2.0, abs=0.05)
-    assert sizing.notional <= pytest.approx(200.0, abs=5.0)
+    # v2.8 max_total_risk is 1% of $1,000 equity. With $8 already at stop,
+    # only $2 of additional stop risk can be admitted.
+    assert sizing.risk_at_stop == pytest.approx(2.0)
+    assert sizing.notional == pytest.approx(200.0)
 
 
 def test_size_position_returns_zero_when_total_risk_budget_is_full() -> None:
-    account = PaperAccount(version="v2.8")
+    account = PaperAccount(version="v2.8", cash=900.0)
     account.positions["BTC/USD"] = _position(symbol="BTC/USD", initial_risk=10.0)
 
     sizing = RiskEngine().size_position(
