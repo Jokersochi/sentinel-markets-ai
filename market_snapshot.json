@@ -1,7 +1,35 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-08-24T23:18:08.025064+00:00",
-  "market_open": false,
+  "generated_at": "2026-08-27T15:07:32.819736+00:00",
+  "market_open": true,
   "source": "alpaca_iex_chatgpt_bridge",
-  "quotes": {}
+  "quotes": {
+    "DIA": {"bid": 535.47, "ask": 535.62, "timestamp": "2026-08-27T15:07:32.758596+00:00", "change_percent_24h": 0.23489775864489193},
+    "EEM": {"bid": 67.42, "ask": 67.43, "timestamp": "2026-08-27T15:07:32.790161+00:00", "change_percent_24h": 0.4616186434368341},
+    "GDX": {"bid": 103.37, "ask": 103.39, "timestamp": "2026-08-27T15:07:32.796820+00:00", "change_percent_24h": 0.8099931687323148},
+    "HYG": {"bid": 79.92, "ask": 79.93, "timestamp": "2026-08-27T15:07:32.540201+00:00", "change_percent_24h": 0.018772292096858045},
+    "IWM": {"bid": 299.29, "ask": 299.33, "timestamp": "2026-08-27T15:07:32.807157+00:00", "change_percent_24h": 0.12042953199746798},
+    "LQD": {"bid": 106.81, "ask": 106.82, "timestamp": "2026-08-27T15:07:30.350320+00:00", "change_percent_24h": 0.028091202771673984},
+    "QQQ": {"bid": 719.1, "ask": 719.41, "timestamp": "2026-08-27T15:07:32.819023+00:00", "change_percent_24h": 1.0825553930941423},
+    "SLV": {"bid": 62.05, "ask": 62.06, "timestamp": "2026-08-27T15:07:32.797229+00:00", "change_percent_24h": 0.7628631715630663},
+    "SPY": {"bid": 770.48, "ask": 770.51, "timestamp": "2026-08-27T15:07:32.818841+00:00", "change_percent_24h": 0.5881661748962097},
+    "TLT": {"bid": 83.27, "ask": 83.28, "timestamp": "2026-08-27T15:07:29.206819+00:00", "change_percent_24h": -0.006003482019567574},
+    "XLE": {"bid": 61.58, "ask": 61.6, "timestamp": "2026-08-27T15:07:31.944865+00:00", "change_percent_24h": -1.3214800576645924},
+    "XLF": {"bid": 57.92, "ask": 57.93, "timestamp": "2026-08-27T15:07:32.794656+00:00", "change_percent_24h": -0.5407725321888379},
+    "XLK": {"bid": 187.62, "ask": 187.64, "timestamp": "2026-08-27T15:07:32.819736+00:00", "change_percent_24h": 2.583378895571342},
+    "XLV": {"bid": 172.83, "ask": 172.86, "timestamp": "2026-08-27T15:07:32.794701+00:00", "change_percent_24h": -0.4033187370361735}
+  },
+  "observability": {
+    "feed": "iex",
+    "status": "partial",
+    "requested_symbols": ["DIA", "EEM", "GDX", "GLD", "HYG", "IWM", "LQD", "QQQ", "SLV", "SPY", "TLT", "USO", "XLE", "XLF", "XLK", "XLV"],
+    "accepted_symbols": ["DIA", "EEM", "GDX", "HYG", "IWM", "LQD", "QQQ", "SLV", "SPY", "TLT", "XLE", "XLF", "XLK", "XLV"],
+    "rejected_symbols": {"GLD": "spread_too_wide", "USO": "spread_too_wide"},
+    "coverage_fraction": 0.875,
+    "minimum_publish_coverage_fraction": 0.75,
+    "minimum_required_symbols": 12,
+    "quote_max_age_seconds": 900,
+    "quote_max_spread_bps": 25.0,
+    "bridge": "manual_connected_alpaca"
+  }
 }
