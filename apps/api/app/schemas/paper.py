@@ -24,6 +24,23 @@ class PaperStrategyStatus(BaseModel):
     open_positions: int
     return_pct: float
     drawdown_pct: float
+    net_liquidation_equity: float | None = None
+    estimated_exit_fees: float = 0.0
+    net_liquidation_return_pct: float | None = None
+
+
+class PaperExecutionCostDiagnostic(BaseModel):
+    """Observed execution costs only; unavailable historical components stay unknown."""
+
+    symbol: str
+    recorded_commissions: float = 0.0
+    realized_pnl: float = 0.0
+    closed_trades: int = 0
+    spread_cost: float | None = None
+    spread_samples: int = 0
+    top_book_utilization_pct: float | None = None
+    top_book_samples: int = 0
+    liquidity_rejections: int = 0
 
 
 class PaperStatusResponse(BaseModel):
@@ -31,6 +48,7 @@ class PaperStatusResponse(BaseModel):
     real_orders_enabled: bool = False
     latest_run: PaperRunStatus | None = None
     strategies: list[PaperStrategyStatus] = Field(default_factory=list)
+    execution_costs: list[PaperExecutionCostDiagnostic] = Field(default_factory=list)
 
 
 class PaperLedgerEventResponse(BaseModel):
