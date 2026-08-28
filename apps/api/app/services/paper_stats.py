@@ -6,9 +6,16 @@ import json
 from datetime import datetime
 from typing import Any
 
-from app.schemas.paper import PaperRunStatus, PaperStatusResponse, PaperStrategyStatus
+from sentinel_agents.lab import PaperBroker
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.paper import (
+    PaperExecutionCostDiagnostic,
+    PaperRunStatus,
+    PaperStatusResponse,
+    PaperStrategyStatus,
+)
 
 
 class PaperStatsService:
@@ -43,12 +50,14 @@ class PaperStatsService:
             if symbol not in latest_prices:
                 latest_prices[symbol] = (float(row["bid"]), float(row["ask"]))
 
+        commission_rate = PaperBroker().commission_rate
         strategies = [
             _build_strategy_status(
                 version=str(row["version"]),
                 updated_at=datetime.fromisoformat(str(row["updated_at"])),
                 state=_load_object(str(row["state_json"])),
                 latest_prices=latest_prices,
+                commission_rate=commission_rate,
             )
             for row in account_rows
         ]
@@ -76,7 +85,30 @@ class PaperStatsService:
                 tradable_quotes=int(run_row["tradable_quotes"]),
                 errors=_load_string_map(str(run_row["errors_json"])),
             )
-        return PaperStatusResponse(latest_run=latest_run, strategies=strategies)
+
+        ledger_rows = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT event_type, payload_json FROM paper_ledger_events "
+                        "ORDER BY sequence"
+                    )
+                )
+            )
+            .mappings()
+            .all()
+        )
+        execution_costs = _build_execution_cost_diagnostics(
+            [
+                {"event_type": str(row["event_type"]), "payload_json": str(row["payload_json"])}
+                for row in ledger_rows
+            ]
+        )
+        return PaperStatusResponse(
+            latest_run=latest_run,
+            strategies=strategies,
+            execution_costs=execution_costs,
+        )
 
 
 def _build_strategy_status(
@@ -85,11 +117,15 @@ def _build_strategy_status(
     updated_at: datetime,
     state: dict[str, Any],
     latest_prices: dict[str, tuple[float, float]],
+    commission_rate: float = 0.001,
 ) -> PaperStrategyStatus:
     cash = float(state.get("cash", 0.0))
     starting_equity = float(state.get("starting_equity", 1000.0))
     peak_equity = float(state.get("peak_equity", starting_equity))
     equity = cash
+    net_liquidation_equity = cash
+    estimated_exit_fees = 0.0
+    liquidation_available = True
     positions = state.get("positions", {})
     if not isinstance(positions, dict):
         positions = {}
@@ -103,11 +139,26 @@ def _build_strategy_status(
         latest = latest_prices.get(str(symbol))
         if latest is None:
             equity += notional
+            liquidation_available = False
             continue
         bid, ask = latest
         exit_price = bid if side == "long" else ask
         direction = 1.0 if side == "long" else -1.0
-        equity += notional + direction * quantity * (exit_price - entry_price)
+        exit_notional = max(0.0, notional + direction * quantity * (exit_price - entry_price))
+        equity += exit_notional
+        exit_fee = exit_notional * commission_rate
+        estimated_exit_fees += exit_fee
+        net_liquidation_equity += exit_notional - exit_fee
+    if not liquidation_available:
+        net_liquidation_value: float | None = None
+        net_liquidation_return_pct: float | None = None
+    else:
+        net_liquidation_value = net_liquidation_equity
+        net_liquidation_return_pct = (
+            ((net_liquidation_equity / starting_equity) - 1.0) * 100.0
+            if starting_equity > 0
+            else 0.0
+        )
     return_pct = ((equity / starting_equity) - 1.0) * 100.0 if starting_equity > 0 else 0.0
     drawdown_pct = (
         max(0.0, (peak_equity - equity) / peak_equity * 100.0) if peak_equity > 0 else 0.0
@@ -122,7 +173,136 @@ def _build_strategy_status(
         open_positions=len(positions),
         return_pct=return_pct,
         drawdown_pct=drawdown_pct,
+        net_liquidation_equity=net_liquidation_value,
+        estimated_exit_fees=estimated_exit_fees,
+        net_liquidation_return_pct=net_liquidation_return_pct,
     )
+
+
+def _build_execution_cost_diagnostics(
+    rows: list[dict[str, str]],
+) -> list[PaperExecutionCostDiagnostic]:
+    aggregates: dict[str, dict[str, float | int]] = {}
+
+    for row in rows:
+        try:
+            payload = json.loads(row["payload_json"])
+        except (KeyError, TypeError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        event_type = row.get("event_type", "")
+        symbol = _event_symbol(payload)
+        if symbol is None:
+            if event_type == "EXECUTION_REJECTED" and _is_liquidity_rejection(payload):
+                symbol = "UNSPECIFIED"
+            else:
+                continue
+        aggregate = aggregates.setdefault(
+            symbol,
+            {
+                "recorded_commissions": 0.0,
+                "realized_pnl": 0.0,
+                "closed_trades": 0,
+                "spread_cost": 0.0,
+                "spread_samples": 0,
+                "top_book_utilization_sum": 0.0,
+                "top_book_samples": 0,
+                "liquidity_rejections": 0,
+            },
+        )
+
+        if event_type in {"OPEN", "PAIR_OPEN"}:
+            aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
+                payload.get("entry_fee", payload.get("entry_fees"))
+            )
+        if event_type in {
+            "SIGNAL_CLOSE",
+            "STOP_CLOSE",
+            "PAIR_SIGNAL_CLOSE",
+            "PAIR_STOP_CLOSE",
+            "RISK_PROTECTION_CLOSE",
+        }:
+            aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
+                payload.get("exit_fee", payload.get("exit_fees"))
+            )
+            if "realized_pnl" in payload:
+                aggregate["realized_pnl"] = float(aggregate["realized_pnl"]) + _number(
+                    payload.get("realized_pnl")
+                )
+                aggregate["closed_trades"] = int(aggregate["closed_trades"]) + 1
+
+        for field in ("entry_spread_cost", "exit_spread_cost"):
+            value = _optional_number(payload.get(field))
+            if value is not None:
+                aggregate["spread_cost"] = float(aggregate["spread_cost"]) + value
+                aggregate["spread_samples"] = int(aggregate["spread_samples"]) + 1
+
+        utilization = _optional_number(payload.get("top_book_utilization_pct"))
+        if utilization is not None:
+            aggregate["top_book_utilization_sum"] = (
+                float(aggregate["top_book_utilization_sum"]) + utilization
+            )
+            aggregate["top_book_samples"] = int(aggregate["top_book_samples"]) + 1
+
+        if event_type == "EXECUTION_REJECTED" and _is_liquidity_rejection(payload):
+            aggregate["liquidity_rejections"] = int(aggregate["liquidity_rejections"]) + 1
+
+    result: list[PaperExecutionCostDiagnostic] = []
+    for symbol, aggregate in sorted(aggregates.items()):
+        spread_samples = int(aggregate["spread_samples"])
+        top_book_samples = int(aggregate["top_book_samples"])
+        result.append(
+            PaperExecutionCostDiagnostic(
+                symbol=symbol,
+                recorded_commissions=float(aggregate["recorded_commissions"]),
+                realized_pnl=float(aggregate["realized_pnl"]),
+                closed_trades=int(aggregate["closed_trades"]),
+                spread_cost=(float(aggregate["spread_cost"]) if spread_samples else None),
+                spread_samples=spread_samples,
+                top_book_utilization_pct=(
+                    float(aggregate["top_book_utilization_sum"]) / top_book_samples
+                    if top_book_samples
+                    else None
+                ),
+                top_book_samples=top_book_samples,
+                liquidity_rejections=int(aggregate["liquidity_rejections"]),
+            )
+        )
+    return result
+
+
+def _event_symbol(payload: dict[str, object]) -> str | None:
+    symbol = payload.get("symbol")
+    if isinstance(symbol, str) and symbol:
+        return symbol
+    symbols = payload.get("symbols")
+    if isinstance(symbols, list) and all(isinstance(item, str) and item for item in symbols):
+        return "~".join(str(item) for item in symbols)
+    first_symbol = payload.get("first_symbol")
+    second_symbol = payload.get("second_symbol")
+    if isinstance(first_symbol, str) and isinstance(second_symbol, str):
+        return f"{first_symbol}~{second_symbol}"
+    return None
+
+
+def _is_liquidity_rejection(payload: dict[str, object]) -> bool:
+    reason = payload.get("reason")
+    return isinstance(reason, str) and "top_book_liquidity" in reason
+
+
+def _number(value: object) -> float:
+    parsed = _optional_number(value)
+    return parsed if parsed is not None else 0.0
+
+
+def _optional_number(value: object) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
 
 
 def _load_object(raw: str) -> dict[str, Any]:
