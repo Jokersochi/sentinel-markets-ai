@@ -74,12 +74,8 @@ def upgrade() -> None:
         sa.Column("cost_usd", sa.Float(), nullable=True),
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint(
-            "confidence >= 0 AND confidence <= 1", name="ck_agent_outputs_confidence"
-        ),
-        sa.CheckConstraint(
-            "risk_score >= 0 AND risk_score <= 100", name="ck_agent_outputs_risk"
-        ),
+        sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_agent_outputs_confidence"),
+        sa.CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="ck_agent_outputs_risk"),
     )
     op.create_index("ix_agent_outputs_job_id", "agent_outputs", ["job_id"])
     op.create_index("ix_agent_outputs_agent_name", "agent_outputs", ["agent_name"])
@@ -104,12 +100,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint("job_id", name="uq_reports_job_id"),
-        sa.CheckConstraint(
-            "confidence >= 0 AND confidence <= 1", name="ck_reports_confidence"
-        ),
-        sa.CheckConstraint(
-            "risk_score >= 0 AND risk_score <= 100", name="ck_reports_risk"
-        ),
+        sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_reports_confidence"),
+        sa.CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="ck_reports_risk"),
     )
     op.create_index("ix_reports_job_id", "reports", ["job_id"])
     op.create_index("ix_reports_owner_subject", "reports", ["owner_subject"])
@@ -133,12 +125,8 @@ def upgrade() -> None:
         sa.Column("is_public", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("public_hash", name="uq_signals_public_hash"),
-        sa.CheckConstraint(
-            "confidence >= 0 AND confidence <= 1", name="ck_signals_confidence"
-        ),
-        sa.CheckConstraint(
-            "risk_score >= 0 AND risk_score <= 100", name="ck_signals_risk"
-        ),
+        sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_signals_confidence"),
+        sa.CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="ck_signals_risk"),
     )
     op.create_index("ix_signals_report_id", "signals", ["report_id"])
     op.create_index("ix_signals_asset_id", "signals", ["asset_id"])
@@ -159,14 +147,10 @@ def upgrade() -> None:
         sa.Column("observed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("evaluated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint(
-            "signal_id", "horizon", name="uq_signal_outcomes_signal_horizon"
-        ),
+        sa.UniqueConstraint("signal_id", "horizon", name="uq_signal_outcomes_signal_horizon"),
     )
     op.create_index("ix_signal_outcomes_signal_id", "signal_outcomes", ["signal_id"])
-    op.create_index(
-        "ix_signal_outcomes_outcome_status", "signal_outcomes", ["outcome_status"]
-    )
+    op.create_index("ix_signal_outcomes_outcome_status", "signal_outcomes", ["outcome_status"])
     op.create_index("ix_signal_outcomes_created_at", "signal_outcomes", ["created_at"])
 
     op.create_table(
