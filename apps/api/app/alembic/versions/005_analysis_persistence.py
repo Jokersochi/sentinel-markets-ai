@@ -74,7 +74,9 @@ def upgrade() -> None:
         sa.Column("cost_usd", sa.Float(), nullable=True),
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_agent_outputs_confidence"),
+        sa.CheckConstraint(
+            "confidence >= 0 AND confidence <= 1", name="ck_agent_outputs_confidence"
+        ),
         sa.CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="ck_agent_outputs_risk"),
     )
     op.create_index("ix_agent_outputs_job_id", "agent_outputs", ["job_id"])
