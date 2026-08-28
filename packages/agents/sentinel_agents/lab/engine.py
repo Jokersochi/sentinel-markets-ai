@@ -80,6 +80,12 @@ class PaperTradingEngine:
                 "price": fill.price,
                 "notional": fill.notional,
                 "entry_fee": fill.fee,
+                "execution": _execution_metrics(
+                    quote=quote,
+                    quantity=fill.quantity,
+                    side_is_buy=fill.side is Side.LONG,
+                    commission=fill.fee,
+                ),
                 "initial_stop_price": position.initial_stop_price,
                 "initial_risk_at_stop": position.initial_risk_at_stop,
                 "entry_regime": position.entry_regime,
@@ -160,6 +166,12 @@ class PaperTradingEngine:
                 "entry_fee": position.entry_fee,
                 "exit_fee": fill.fee,
                 "total_fees": position.entry_fee + fill.fee,
+                "execution": _execution_metrics(
+                    quote=quote,
+                    quantity=position.quantity,
+                    side_is_buy=position.side is Side.SHORT,
+                    commission=fill.fee,
+                ),
                 "initial_stop_price": position.initial_stop_price,
                 "initial_risk_at_stop": initial_risk,
                 "realized_pnl": fill.realized_pnl,
@@ -266,10 +278,22 @@ class PaperTradingEngine:
                 "first_symbol": first_fill.symbol,
                 "first_side": first_fill.side.value,
                 "first_price": first_fill.price,
+                "first_execution": _execution_metrics(
+                    quote=first_quote,
+                    quantity=first_fill.quantity,
+                    side_is_buy=first_fill.side is Side.LONG,
+                    commission=first_fill.fee,
+                ),
                 "first_initial_stop_price": first_position.initial_stop_price,
                 "second_symbol": second_fill.symbol,
                 "second_side": second_fill.side.value,
                 "second_price": second_fill.price,
+                "second_execution": _execution_metrics(
+                    quote=second_quote,
+                    quantity=second_fill.quantity,
+                    side_is_buy=second_fill.side is Side.LONG,
+                    commission=second_fill.fee,
+                ),
                 "second_initial_stop_price": second_position.initial_stop_price,
                 "gross_notional": pair_notional,
                 "entry_fees": first_fill.fee + second_fill.fee,
@@ -315,6 +339,18 @@ class PaperTradingEngine:
         exit_fees = sum(fill.fee for fill in fills)
         r_multiple = realized_pnl / initial_risk if initial_risk > 0 else None
         pair_id = positions[0].pair_id
+        executions = [
+            {
+                "symbol": fill.symbol,
+                **_execution_metrics(
+                    quote=quotes[position.symbol],
+                    quantity=fill.quantity,
+                    side_is_buy=position.side is Side.SHORT,
+                    commission=fill.fee,
+                ),
+            }
+            for position, fill in zip(positions, fills, strict=True)
+        ]
         self.ledger.append(
             timestamp=now,
             version=account.version,
@@ -325,6 +361,7 @@ class PaperTradingEngine:
                 "entry_fees": entry_fees,
                 "exit_fees": exit_fees,
                 "total_fees": entry_fees + exit_fees,
+                "executions": executions,
                 "initial_risk_at_stop": initial_risk or None,
                 "realized_pnl": realized_pnl,
                 "r_multiple": r_multiple,
@@ -436,3 +473,34 @@ class PaperTradingEngine:
             return []
         pair_id = linked[0].pair_id
         return [position for position in linked if position.pair_id == pair_id]
+
+
+def _execution_metrics(
+    *,
+    quote: MarketQuote,
+    quantity: float,
+    side_is_buy: bool,
+    commission: float,
+) -> dict[str, float | str | None]:
+    """Capture immutable execution context for new PAPER fills only."""
+    fill_price = quote.ask if side_is_buy else quote.bid
+    book_size = quote.ask_size if side_is_buy else quote.bid_size
+    midpoint_spread_cost = abs(fill_price - quote.midpoint) * quantity
+    top_book_utilization = (
+        quantity / book_size if book_size is not None and book_size > 0 else None
+    )
+    return {
+        "quote_timestamp": quote.timestamp.isoformat(),
+        "fill_side": "ask" if side_is_buy else "bid",
+        "bid": quote.bid,
+        "ask": quote.ask,
+        "bid_size": quote.bid_size,
+        "ask_size": quote.ask_size,
+        "spread_bps": quote.spread_pct * 10_000.0,
+        "midpoint": quote.midpoint,
+        "fill_price": fill_price,
+        "midpoint_spread_cost": midpoint_spread_cost,
+        "commission": commission,
+        "top_book_size": book_size,
+        "top_book_utilization": top_book_utilization,
+    }
