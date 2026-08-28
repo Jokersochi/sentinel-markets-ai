@@ -1,6 +1,7 @@
 """Provider contracts for market data integrations."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 
@@ -14,6 +15,10 @@ class MarketQuote:
     change_percent_24h: float
     bid: float | None = None
     ask: float | None = None
+    bid_size: float | None = None
+    ask_size: float | None = None
+    timestamp: datetime | None = None
+    last_trade_timestamp: datetime | None = None
 
 
 @dataclass(frozen=True)
