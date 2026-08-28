@@ -104,7 +104,9 @@ async def test_validated_agent_and_report_payloads_persist(db_session: AsyncSess
     assert report.id is not None
     assert report.owner_subject == "user-1"
     assert report.asset_id == job.asset_id
-    assert report.output_json["quality_label"]["confidence_cap"] == 0.6
+    quality_payload = report.output_json["quality_label"]
+    assert isinstance(quality_payload, dict)
+    assert quality_payload["confidence_cap"] == 0.6
     assert report.disclaimer == "Not individual investment advice."
 
 
