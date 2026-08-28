@@ -46,6 +46,8 @@ def _quote(symbol: str, bid: float, ask: float) -> MarketQuote:
         timestamp=NOW,
         bid=bid,
         ask=ask,
+        bid_size=100.0,
+        ask_size=100.0,
         market_open=True,
         last_trade_timestamp=NOW,
     )
