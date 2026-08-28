@@ -486,9 +486,7 @@ def _execution_metrics(
     fill_price = quote.ask if side_is_buy else quote.bid
     book_size = quote.ask_size if side_is_buy else quote.bid_size
     midpoint_spread_cost = abs(fill_price - quote.midpoint) * quantity
-    top_book_utilization = (
-        quantity / book_size if book_size is not None and book_size > 0 else None
-    )
+    top_book_utilization = quantity / book_size if book_size is not None and book_size > 0 else None
     return {
         "quote_timestamp": quote.timestamp.isoformat(),
         "fill_side": "ask" if side_is_buy else "bid",
