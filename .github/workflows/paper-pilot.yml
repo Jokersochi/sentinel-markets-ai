@@ -13,6 +13,7 @@ on:
       - "scripts/refresh_paper_market_snapshot.py"
       - "apps/api/app/workers/paper_runtime.py"
       - "apps/api/app/workers/paper_report.py"
+      - "apps/api/app/workers/paper_report_enrichment.py"
       - "apps/api/app/workers/paper_report_partition.py"
       - "apps/api/app/workers/paper_snapshot_freshness.py"
       - "apps/api/app/core/config.py"
@@ -145,6 +146,11 @@ jobs:
           --equity-snapshot "${PAPER_EQUITY_SNAPSHOT_PATH}"
           --output "${PAPER_STATE_DIR}/summary.json"
 
+      - name: Add net-liquidation cost view
+        run: >-
+          uv run python -m app.workers.paper_report_enrichment
+          --input "${PAPER_STATE_DIR}/summary.json"
+
       - name: Partition main and research scoreboards
         run: >-
           uv run python -m app.workers.paper_report_partition
@@ -166,7 +172,7 @@ jobs:
           git rm -rf . >/dev/null 2>&1 || true
           git clean -fdx >/dev/null 2>&1 || true
           cp "${PUBLISH_DIR}/paper.db" ./paper.db
-          cp "${PUBLISH_DIR}/summary.json" ./summary.json
+          cp "${PAPER_STATE_DIR}/summary.json" ./summary.json
           git add paper.db summary.json
           git commit -m "paper: persist run ${GITHUB_RUN_ID}"
           git push --force origin HEAD:paper-state
@@ -181,6 +187,7 @@ jobs:
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot handoff: ${PAPER_SNAPSHOT_SYNC_STATUS}" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Entry freshness target: <= ${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Net-liquidation view: includes estimated exit commission" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Main scoreboard: v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Research scoreboard: v3.0 through v3.5" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
