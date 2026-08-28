@@ -1,6 +1,6 @@
 """Models package."""
 
-from app.models.analysis import AnalysisJob, AgentOutputRecord, Report, Signal, SignalOutcome
+from app.models.analysis import AgentOutputRecord, AnalysisJob, Report, Signal, SignalOutcome
 from app.models.asset import Asset
 from app.models.audit_log import AuditLog
 from app.models.paper_ledger import paper_ledger_events
