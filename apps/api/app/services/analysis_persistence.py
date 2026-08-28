@@ -6,11 +6,11 @@ writing JSON snapshots. It deliberately contains no execution or broker behavior
 
 from __future__ import annotations
 
+from sentinel_agents.schemas import AgentOutput, ReportOutput
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.analysis import AgentOutputRecord, AnalysisJob, Report
 from app.models.audit_log import AuditLog
-from sentinel_agents.schemas import AgentOutput, ReportOutput
 
 
 class AnalysisPersistenceService:
