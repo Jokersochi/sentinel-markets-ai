@@ -78,7 +78,12 @@ def _estimate_position_exit_fee(
     quantity = _finite_float(position.get("quantity"))
     entry_price = _finite_float(position.get("entry_price"))
     exit_price = _finite_float(position.get("current_exit_price"))
-    if None in {notional, quantity, entry_price, exit_price}:
+    if (
+        notional is None
+        or quantity is None
+        or entry_price is None
+        or exit_price is None
+    ):
         return None
 
     direction = 1.0 if side == "long" else -1.0
