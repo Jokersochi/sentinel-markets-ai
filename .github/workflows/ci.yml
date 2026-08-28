@@ -27,12 +27,7 @@ jobs:
         run: uv sync --dev --no-install-project
 
       - name: Check formatting
-        shell: bash
-        run: |
-          set -euo pipefail
-          uv run ruff format .
-          git diff -- packages/agents/sentinel_agents/lab/engine.py
-          git diff --exit-code
+        run: uv run ruff format --check .
 
       - name: Lint
         run: uv run ruff check .
