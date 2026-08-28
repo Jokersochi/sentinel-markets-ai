@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.workers.paper_report_enrichment import enrich_net_liquidation
 
 
