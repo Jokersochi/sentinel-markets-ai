@@ -6,9 +6,19 @@ object ClientPolicy {
 }
 
 enum class ConnectionState {
-    NOT_CONNECTED,
+    NOT_CONFIGURED,
+    AUTH_REQUIRED,
+    CONNECTING,
+    CONNECTED,
+    FORBIDDEN,
+    RATE_LIMITED,
+    UNAVAILABLE,
+    ERROR,
 }
 
 enum class DataAvailability {
     UNAVAILABLE,
+    FIXTURE,
+    CURRENT,
+    STALE,
 }
