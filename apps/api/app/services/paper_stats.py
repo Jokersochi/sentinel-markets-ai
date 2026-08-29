@@ -89,10 +89,7 @@ class PaperStatsService:
         ledger_rows = (
             (
                 await session.execute(
-                    text(
-                        "SELECT event_type, payload_json FROM paper_ledger_events "
-                        "ORDER BY sequence"
-                    )
+                    text("SELECT event_type, payload_json FROM paper_ledger_events ORDER BY sequence")
                 )
             )
             .mappings()
