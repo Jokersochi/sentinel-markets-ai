@@ -264,7 +264,9 @@ class ResearchStrategyRegistry:
             if side is Side.SHORT and not feature.absolute_trend_negative:
                 continue
 
-            alignment = _persistent_ema_alignment(history, fast=8, slow=21, observations=3)
+            alignment = _persistent_ema_alignment(
+                history, fast=8, slow=21, observations=3
+            )
             if alignment == 0:
                 continue
             if side is Side.LONG and alignment < 0:
@@ -299,9 +301,13 @@ class ResearchStrategyRegistry:
             candidates.append((ranking_score, cost_multiple, feature, side))
 
         if not candidates:
-            return StrategyDecision("v3.6", Action.HOLD, reason="persistent_cost_trend_no_edge")
+            return StrategyDecision(
+                "v3.6", Action.HOLD, reason="persistent_cost_trend_no_edge"
+            )
 
-        ranking_score, cost_multiple, feature, side = max(candidates, key=lambda item: item[0])
+        ranking_score, cost_multiple, feature, side = max(
+            candidates, key=lambda item: item[0]
+        )
         return StrategyDecision(
             "v3.6",
             Action.OPEN,
