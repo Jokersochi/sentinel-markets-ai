@@ -69,49 +69,87 @@ def test_net_liquidation_is_unknown_when_open_position_has_no_executable_price()
     assert status.estimated_exit_fees == 0.0
 
 
-def test_execution_diagnostics_use_only_observed_ledger_fields() -> None:
+def test_execution_diagnostics_consume_canonical_nested_telemetry() -> None:
     rows = [
         {
             "event_type": "OPEN",
             "payload_json": (
-                '{"symbol":"BTC/USD","entry_fee":0.1,"entry_spread_cost":0.02,'
-                '"top_book_utilization_pct":5.0}'
+                '{"symbol":"SOL/USD","execution":{"commission":0.1,'
+                '"midpoint_spread_cost":0.02,"top_book_utilization":0.05}}'
             ),
         },
         {
             "event_type": "SIGNAL_CLOSE",
             "payload_json": (
-                '{"symbol":"BTC/USD","exit_fee":0.101,"realized_pnl":0.8,"exit_spread_cost":0.02}'
+                '{"symbol":"SOL/USD","realized_pnl":0.8,"execution":{"commission":0.101,'
+                '"midpoint_spread_cost":0.02,"top_book_utilization":0.04}}'
+            ),
+        },
+        {
+            "event_type": "PAIR_OPEN",
+            "payload_json": (
+                '{"first_symbol":"BTC/USD","second_symbol":"ETH/USD",'
+                '"first_execution":{"commission":0.05,"midpoint_spread_cost":0.01,'
+                '"top_book_utilization":0.10},'
+                '"second_execution":{"commission":0.06,"midpoint_spread_cost":0.015,'
+                '"top_book_utilization":0.20}}'
+            ),
+        },
+        {
+            "event_type": "PAIR_SIGNAL_CLOSE",
+            "payload_json": (
+                '{"symbols":["BTC/USD","ETH/USD"],"realized_pnl":0.5,"executions":['
+                '{"symbol":"BTC/USD","commission":0.051,"midpoint_spread_cost":0.011,'
+                '"top_book_utilization":0.12},'
+                '{"symbol":"ETH/USD","commission":0.061,"midpoint_spread_cost":0.016,'
+                '"top_book_utilization":0.18}]}'
             ),
         },
         {
             "event_type": "EXECUTION_REJECTED",
             "payload_json": (
-                '{"symbol":"BTC/USD","reason":"quote is not tradable: missing_top_book_liquidity"}'
+                '{"symbol":"BTC/USD",'
+                '"reason":"quote is not tradable: missing_top_book_liquidity"}'
             ),
         },
         {
             "event_type": "OPEN",
-            "payload_json": '{"symbol":"ETH/USD","entry_fee":0.2}',
+            "payload_json": '{"symbol":"LEGACY","entry_fee":0.2}',
         },
     ]
 
     diagnostics = {item.symbol: item for item in _build_execution_cost_diagnostics(rows)}
-    btc = diagnostics["BTC/USD"]
-    eth = diagnostics["ETH/USD"]
 
-    assert btc.recorded_commissions == pytest.approx(0.201)
-    assert btc.realized_pnl == pytest.approx(0.8)
-    assert btc.closed_trades == 1
-    assert btc.spread_cost == pytest.approx(0.04)
-    assert btc.spread_samples == 2
-    assert btc.top_book_utilization_pct == pytest.approx(5.0)
-    assert btc.top_book_samples == 1
+    sol = diagnostics["SOL/USD"]
+    assert sol.recorded_commissions == pytest.approx(0.201)
+    assert sol.realized_pnl == pytest.approx(0.8)
+    assert sol.closed_trades == 1
+    assert sol.spread_cost == pytest.approx(0.04)
+    assert sol.spread_samples == 2
+    assert sol.top_book_utilization_pct == pytest.approx(4.5)
+    assert sol.top_book_samples == 2
+
+    btc = diagnostics["BTC/USD"]
+    assert btc.recorded_commissions == pytest.approx(0.101)
+    assert btc.spread_cost == pytest.approx(0.021)
+    assert btc.top_book_utilization_pct == pytest.approx(11.0)
     assert btc.liquidity_rejections == 1
 
-    assert eth.recorded_commissions == pytest.approx(0.2)
-    assert eth.spread_cost is None
-    assert eth.top_book_utilization_pct is None
+    eth = diagnostics["ETH/USD"]
+    assert eth.recorded_commissions == pytest.approx(0.121)
+    assert eth.spread_cost == pytest.approx(0.031)
+    assert eth.top_book_utilization_pct == pytest.approx(19.0)
+
+    pair = diagnostics["BTC/USD~ETH/USD"]
+    assert pair.recorded_commissions == 0.0
+    assert pair.realized_pnl == pytest.approx(0.5)
+    assert pair.closed_trades == 1
+    assert pair.spread_cost is None
+
+    legacy = diagnostics["LEGACY"]
+    assert legacy.recorded_commissions == pytest.approx(0.2)
+    assert legacy.spread_cost is None
+    assert legacy.top_book_utilization_pct is None
 
 
 def test_paper_status_cannot_enable_real_orders_by_default() -> None:
