@@ -6,16 +6,15 @@ import json
 from datetime import datetime
 from typing import Any
 
-from sentinel_agents.lab import PaperBroker
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.schemas.paper import (
     PaperExecutionCostDiagnostic,
     PaperRunStatus,
     PaperStatusResponse,
     PaperStrategyStatus,
 )
+from sentinel_agents.lab import PaperBroker
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class PaperStatsService:
