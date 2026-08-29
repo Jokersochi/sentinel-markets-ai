@@ -82,15 +82,13 @@ def test_execution_diagnostics_use_only_observed_ledger_fields() -> None:
         {
             "event_type": "SIGNAL_CLOSE",
             "payload_json": (
-                '{"symbol":"BTC/USD","exit_fee":0.101,"realized_pnl":0.8,'
-                '"exit_spread_cost":0.02}'
+                '{"symbol":"BTC/USD","exit_fee":0.101,"realized_pnl":0.8,"exit_spread_cost":0.02}'
             ),
         },
         {
             "event_type": "EXECUTION_REJECTED",
             "payload_json": (
-                '{"symbol":"BTC/USD",'
-                '"reason":"quote is not tradable: missing_top_book_liquidity"}'
+                '{"symbol":"BTC/USD","reason":"quote is not tradable: missing_top_book_liquidity"}'
             ),
         },
         {
@@ -136,4 +134,6 @@ def test_paper_runtime_has_no_live_order_routing_dependency() -> None:
     for path in sources:
         text = path.read_text(encoding="utf-8")
         for token in forbidden:
-            assert token not in text, f"PAPER runtime unexpectedly references live-order token {token}"
+            assert token not in text, (
+                f"PAPER runtime unexpectedly references live-order token {token}"
+            )
