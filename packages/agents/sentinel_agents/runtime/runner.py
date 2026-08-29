@@ -413,6 +413,12 @@ class PaperRuntime:
                 quotes,
                 commission_rate=commission_rate,
             ),
+            "v3.6": ResearchStrategyRegistry.persistent_cost_aware_trend(
+                features,
+                histories,
+                quotes,
+                commission_rate=commission_rate,
+            ),
         }
         return decisions
 
