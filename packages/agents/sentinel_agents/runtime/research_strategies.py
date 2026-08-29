@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from sentinel_agents.lab import Action, MarketFeatures, MarketQuote, Regime, Side, StrategyDecision
+from sentinel_agents.lab import (
+    Action,
+    MarketFeatures,
+    MarketQuote,
+    Regime,
+    Side,
+    StrategyDecision,
+)
 
 from .models import MarketObservation
 
@@ -216,12 +223,125 @@ class ResearchStrategyRegistry:
             0.18,
         )
 
+    @staticmethod
+    def persistent_cost_aware_trend(
+        features: Mapping[str, MarketFeatures],
+        histories: Mapping[str, list[MarketObservation]],
+        quotes: Mapping[str, MarketQuote],
+        *,
+        commission_rate: float,
+    ) -> StrategyDecision:
+        """Low-turnover trend candidate with persistence, cost and chase filters.
+
+        This forward-only research account is intentionally conservative. It combines the
+        strongest observed properties of Sentinel's trend and relative-strength accounts
+        without modifying either frozen strategy. A trade must have persistent EMA
+        alignment, strong trend evidence, relative strength/weakness, and an ATR-scaled
+        opportunity comfortably above modeled round-trip costs. Extreme z-score extension
+        is rejected to reduce late entries after a move has already stretched too far.
+        """
+        candidates: list[tuple[float, float, MarketFeatures, Side]] = []
+        for symbol, feature in features.items():
+            quote = quotes.get(symbol)
+            history = histories.get(symbol, [])
+            if quote is None or feature.atr_pct is None:
+                continue
+            if not feature.feature_flags.get("reliable", True):
+                continue
+            if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+                continue
+            if feature.confirmations < 3:
+                continue
+            if feature.adx is not None and feature.adx < 25:
+                continue
+
+            magnitude = abs(feature.trend_score)
+            if magnitude < 0.70:
+                continue
+            side = Side.LONG if feature.trend_score > 0 else Side.SHORT
+            if side is Side.LONG and not feature.absolute_trend_positive:
+                continue
+            if side is Side.SHORT and not feature.absolute_trend_negative:
+                continue
+
+            alignment = _persistent_ema_alignment(history, fast=8, slow=21, observations=3)
+            if alignment == 0:
+                continue
+            if side is Side.LONG and alignment < 0:
+                continue
+            if side is Side.SHORT and alignment > 0:
+                continue
+
+            if feature.z_score is not None:
+                if side is Side.LONG and feature.z_score > 2.25:
+                    continue
+                if side is Side.SHORT and feature.z_score < -2.25:
+                    continue
+
+            relative_edge = (
+                feature.relative_strength if side is Side.LONG else 1.0 - feature.relative_strength
+            )
+            if relative_edge < 0.55:
+                continue
+
+            expected_move_pct = _expected_move_proxy_pct(feature)
+            round_trip_cost_pct = quote.spread_pct + 2.0 * commission_rate
+            if round_trip_cost_pct <= 0:
+                continue
+            cost_multiple = expected_move_pct / round_trip_cost_pct
+            if cost_multiple < 2.25:
+                continue
+
+            normalized_cost = min(cost_multiple / 4.0, 1.0)
+            ranking_score = magnitude * (0.70 + 0.30 * relative_edge) * normalized_cost
+            candidates.append((ranking_score, cost_multiple, feature, side))
+
+        if not candidates:
+            return StrategyDecision("v3.6", Action.HOLD, reason="persistent_cost_trend_no_edge")
+
+        ranking_score, cost_multiple, feature, side = max(candidates, key=lambda item: item[0])
+        return StrategyDecision(
+            "v3.6",
+            Action.OPEN,
+            feature.symbol,
+            side,
+            min(ranking_score, 1.0),
+            f"persistent_cost_trend_{cost_multiple:.2f}x",
+            max((feature.atr_pct or 0.01) * 2.0, 0.0030),
+            0.0015,
+            0.015,
+        )
+
 
 def _expected_move_proxy_pct(feature: MarketFeatures) -> float:
     if feature.atr_pct is None:
         return 0.0
     conviction = max(0.75, min(1.25, abs(feature.score) + 0.25))
     return feature.atr_pct * conviction
+
+
+def _persistent_ema_alignment(
+    history: list[MarketObservation], *, fast: int, slow: int, observations: int
+) -> int:
+    prices = [item.midpoint for item in history]
+    if observations <= 0 or len(prices) < slow + observations - 1:
+        return 0
+    alignments: list[int] = []
+    for offset in range(observations):
+        values = prices if offset == 0 else prices[:-offset]
+        fast_value = _ema(values, fast)
+        slow_value = _ema(values, slow)
+        if fast_value > slow_value:
+            alignments.append(1)
+        elif fast_value < slow_value:
+            alignments.append(-1)
+        else:
+            alignments.append(0)
+    if all(value > 0 for value in alignments):
+        return 1
+    if all(value < 0 for value in alignments):
+        return -1
+    return 0
 
 
 def _ema_cross(history: list[MarketObservation], *, fast: int, slow: int) -> int:
