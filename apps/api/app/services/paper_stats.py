@@ -331,9 +331,7 @@ def _apply_execution_metrics(
         aggregate["top_book_samples"] = int(aggregate["top_book_samples"]) + 1
 
 
-def _apply_realized_trade(
-    aggregate: dict[str, float | int], payload: dict[str, object]
-) -> None:
+def _apply_realized_trade(aggregate: dict[str, float | int], payload: dict[str, object]) -> None:
     realized_pnl = _optional_number(payload.get("realized_pnl"))
     if realized_pnl is None:
         return
