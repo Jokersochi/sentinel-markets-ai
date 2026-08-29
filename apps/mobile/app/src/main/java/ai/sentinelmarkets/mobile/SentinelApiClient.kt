@@ -46,10 +46,20 @@ class SentinelApiClient(
     fun hasSession(): Boolean = !sessionStore.readToken().isNullOrBlank()
 
     private fun <T> getParsed(path: String, parser: (String) -> T?): ApiResult<T> {
-        val response = get(path)
-        if (response !is ApiResult.Success) return response
-        val parsed = parser(response.value) ?: return ApiResult.InvalidPayload
-        return ApiResult.Success(parsed, response.correlationId)
+        return when (val response = get(path)) {
+            is ApiResult.Success -> {
+                val parsed = parser(response.value) ?: return ApiResult.InvalidPayload
+                ApiResult.Success(parsed, response.correlationId)
+            }
+            ApiResult.NotConfigured -> ApiResult.NotConfigured
+            ApiResult.AuthRequired -> ApiResult.AuthRequired
+            ApiResult.Forbidden -> ApiResult.Forbidden
+            ApiResult.RateLimited -> ApiResult.RateLimited
+            ApiResult.Unavailable -> ApiResult.Unavailable
+            is ApiResult.HttpError -> response
+            ApiResult.NetworkError -> ApiResult.NetworkError
+            ApiResult.InvalidPayload -> ApiResult.InvalidPayload
+        }
     }
 
     private fun get(path: String): ApiResult<String> {
