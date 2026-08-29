@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-
 from app.schemas.paper import PaperStatusResponse
 from app.services.paper_stats import _build_execution_cost_diagnostics, _build_strategy_status
 from sentinel_agents.lab import PaperBroker
