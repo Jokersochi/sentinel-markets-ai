@@ -108,8 +108,7 @@ def test_execution_diagnostics_consume_canonical_nested_telemetry() -> None:
         {
             "event_type": "EXECUTION_REJECTED",
             "payload_json": (
-                '{"symbol":"BTC/USD",'
-                '"reason":"quote is not tradable: missing_top_book_liquidity"}'
+                '{"symbol":"BTC/USD","reason":"quote is not tradable: missing_top_book_liquidity"}'
             ),
         },
         {
