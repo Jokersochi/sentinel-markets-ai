@@ -172,3 +172,58 @@ def test_cost_aware_variant_opens_only_high_conviction_cost_covered_trade() -> N
     assert decision.symbol == "SOL/USD"
     assert decision.notional_fraction == 0.18
     assert decision.risk_fraction == 0.0020
+
+
+def test_persistent_cost_trend_opens_small_aligned_cost_covered_short() -> None:
+    prices = [130.0 - index for index in range(30)]
+    feature = MarketFeatures(
+        symbol="SOL/USD",
+        regime=Regime.TREND,
+        score=-0.90,
+        trend_score=-0.90,
+        relative_strength=0.20,
+        confirmations=3,
+        atr_pct=0.010,
+        adx=35,
+        z_score=-1.50,
+        absolute_trend_negative=True,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.persistent_cost_aware_trend(
+        {"SOL/USD": feature},
+        {"SOL/USD": _history("SOL/USD", prices)},
+        {"SOL/USD": _quote("SOL/USD", bid=100.0, ask=100.02)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.6"
+    assert decision.action is Action.OPEN
+    assert decision.symbol == "SOL/USD"
+    assert decision.side is not None and decision.side.value == "short"
+    assert decision.notional_fraction == 0.015
+    assert decision.risk_fraction == 0.0015
+
+
+def test_persistent_cost_trend_rejects_overextended_chase() -> None:
+    prices = [130.0 - index for index in range(30)]
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        score=-0.95,
+        trend_score=-0.95,
+        relative_strength=0.20,
+        confirmations=3,
+        atr_pct=0.010,
+        adx=40,
+        z_score=-2.80,
+        absolute_trend_negative=True,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.persistent_cost_aware_trend(
+        {"BTC/USD": feature},
+        {"BTC/USD": _history("BTC/USD", prices)},
+        {"BTC/USD": _quote("BTC/USD", bid=100.0, ask=100.02)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.6"
+    assert decision.action is Action.HOLD
+    assert decision.reason == "persistent_cost_trend_no_edge"
