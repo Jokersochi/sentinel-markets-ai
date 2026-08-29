@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from sentinel_agents.lab import Action, MarketFeatures, MarketQuote, Regime, Side, StrategyDecision
+from sentinel_agents.lab import (
+    Action,
+    MarketFeatures,
+    MarketQuote,
+    Regime,
+    Side,
+    StrategyDecision,
+)
 
 from .models import MarketObservation
 
