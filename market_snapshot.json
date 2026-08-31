@@ -1,1 +1,98 @@
-{"schema_version":1,"generated_at":"2026-08-31T07:09:50.261767Z","market_open":false,"source":"alpaca_chatgpt_executable_bridge","quotes":{"BTC/USD":{"bid":78054.839,"ask":78072.561,"bid_size":0.001008,"ask_size":0.00101,"timestamp":"2026-08-31T07:09:50.261767+00:00","last_trade_timestamp":"2026-08-31T07:09:18.476605+00:00","change_percent_24h":0.483852458705672,"asset_class":"crypto"},"SOL/USD":{"bid":102.8,"ask":102.87,"bid_size":0.9464,"ask_size":0.94666,"timestamp":"2026-08-31T07:09:20.801767+00:00","last_trade_timestamp":"2026-08-31T07:07:21.327025+00:00","change_percent_24h":0.8820648648648634,"asset_class":"crypto"}},"observability":{"paper_trading_only":true,"feeds":{"crypto":"us","equity":"iex"},"requested_symbols":{"crypto":["BTC/USD","ETH/USD","SOL/USD"],"equity":[]},"configured_equity_symbols":["SPY","QQQ","IWM","DIA","XLK","XLF","XLE","XLV","GLD","SLV","GDX","TLT","HYG","LQD","EEM","USO"],"accepted_symbols":{"crypto":["BTC/USD","SOL/USD"],"equity":[]},"rejected_symbols":{"crypto":{"ETH/USD":["latest_trade_or_traded_minute_bar_stale_gt_600s"]},"equity":{}},"coverage":{"crypto":{"requested":3,"accepted":2,"rejected":1,"fraction":0.6666666666666666},"equity":{"requested":0,"accepted":0,"rejected":0,"fraction":null}},"freshness_limits_seconds":{"crypto_quote":300,"crypto_trade_or_traded_minute_bar":600,"etf_quote":120,"future_timestamp_tolerance":60},"max_spread_bps":25.0,"validation_mode":"fail_closed","status":"healthy_with_rejections","market_clock":{"timestamp":"2026-08-31T03:09:40.753994-04:00","is_open":false,"next_open":"2026-08-31T09:30:00-04:00","next_close":"2026-08-31T16:00:00-04:00"},"validation":{"BTC/USD":{"spread_bps":2.268529451016643,"quote_age_seconds":0.0,"accepted":true,"latest_trade_age_seconds":31.785162,"minute_bar_timestamp":"2026-08-31T07:08:00+00:00","minute_bar_trade_count":0.0},"ETH/USD":{"spread_bps":1.2300045869995579,"quote_age_seconds":21.765993,"accepted":false,"latest_trade_age_seconds":627.907087,"minute_bar_timestamp":"2026-08-31T07:08:00+00:00","minute_bar_trade_count":0.0,"reasons":["latest_trade_or_traded_minute_bar_stale_gt_600s"]},"SOL/USD":{"spread_bps":6.809338521400653,"quote_age_seconds":29.460002,"accepted":true,"latest_trade_age_seconds":148.934742,"minute_bar_timestamp":"2026-08-31T07:08:00+00:00","minute_bar_trade_count":0.0}},"change_percent_24h_method":"latest_trade_vs_previous_daily_close","equity_not_requested_reason":"regular_us_market_closed"}}
+{
+  "schema_version": 1,
+  "generated_at": "2026-08-31T08:04:44.764332Z",
+  "market_open": false,
+  "source": "alpaca_chatgpt_executable_bridge",
+  "quotes": {
+    "BTC/USD": {
+      "bid": 78092.7,
+      "ask": 78120.99,
+      "bid_size": 0.0009936,
+      "ask_size": 0.00101,
+      "timestamp": "2026-08-31T08:04:42.086684+00:00",
+      "last_trade_timestamp": "2026-08-31T08:02:05.914725+00:00",
+      "change_percent_24h": 0.536274451703243,
+      "asset_class": "crypto"
+    },
+    "ETH/USD": {
+      "bid": 2437.51,
+      "ask": 2438.1,
+      "bid_size": 0.03353,
+      "ask_size": 0.0335568,
+      "timestamp": "2026-08-31T08:03:56.580372+00:00",
+      "last_trade_timestamp": "2026-08-31T08:03:56.040009+00:00",
+      "change_percent_24h": 0.8579326245337563,
+      "asset_class": "crypto"
+    }
+  },
+  "observability": {
+    "paper_trading_only": true,
+    "feeds": {
+      "crypto": "us",
+      "equity": "iex"
+    },
+    "requested_symbols": {
+      "crypto": ["BTC/USD", "ETH/USD", "SOL/USD"],
+      "equity": []
+    },
+    "configured_equity_symbols": ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "SLV", "GDX", "TLT", "HYG", "LQD", "EEM", "USO"],
+    "accepted_symbols": {
+      "crypto": ["BTC/USD", "ETH/USD"],
+      "equity": []
+    },
+    "rejected_symbols": {
+      "crypto": {
+        "SOL/USD": ["latest_trade_or_traded_minute_bar_stale_gt_600s"]
+      },
+      "equity": {}
+    },
+    "coverage": {
+      "crypto": {"requested": 3, "accepted": 2, "rejected": 1, "fraction": 0.6666666666666666},
+      "equity": {"requested": 0, "accepted": 0, "rejected": 0, "fraction": null}
+    },
+    "freshness_limits_seconds": {
+      "crypto_quote": 300,
+      "crypto_trade_or_traded_minute_bar": 600,
+      "etf_quote": 120,
+      "future_timestamp_tolerance": 60
+    },
+    "max_spread_bps": 25.0,
+    "validation_mode": "fail_closed",
+    "status": "healthy_with_rejections",
+    "market_clock": {
+      "timestamp": "2026-08-31T04:04:44.764332-04:00",
+      "is_open": false,
+      "next_open": "2026-08-31T09:30:00-04:00",
+      "next_close": "2026-08-31T16:00:00-04:00"
+    },
+    "validation": {
+      "BTC/USD": {
+        "spread_bps": 3.622691593285766,
+        "quote_age_seconds": 2.677648,
+        "latest_trade_age_seconds": 158.849607,
+        "minute_bar_timestamp": "2026-08-31T08:03:00+00:00",
+        "minute_bar_trade_count": 0.0,
+        "accepted": true
+      },
+      "ETH/USD": {
+        "spread_bps": 2.419136987126377,
+        "quote_age_seconds": 48.18396,
+        "latest_trade_age_seconds": 48.724323,
+        "minute_bar_timestamp": "2026-08-31T08:03:00+00:00",
+        "minute_bar_trade_count": 1.0,
+        "accepted": true
+      },
+      "SOL/USD": {
+        "spread_bps": 10.703900360805874,
+        "quote_age_seconds": 0.0,
+        "latest_trade_age_seconds": 2443.91111,
+        "minute_bar_timestamp": "2026-08-31T08:03:00+00:00",
+        "minute_bar_trade_count": 0.0,
+        "accepted": false,
+        "reasons": ["latest_trade_or_traded_minute_bar_stale_gt_600s"]
+      }
+    },
+    "change_percent_24h_method": "latest_trade_vs_previous_daily_close",
+    "equity_not_requested_reason": "regular_us_market_closed"
+  }
+}
