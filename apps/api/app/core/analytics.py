@@ -21,6 +21,22 @@ class _PostHogClient(Protocol):
     def shutdown(self) -> None: ...
 
 
+class _PostHogAdapter:
+    """Typed boundary around the third-party SDK's broader overloads."""
+
+    def __init__(self, client: Posthog) -> None:
+        self._client = client
+
+    def capture(self, event: str, **kwargs: Any) -> str | None:
+        return self._client.capture(event, **kwargs)
+
+    def capture_exception(self, exception: BaseException | None, **kwargs: Any) -> str | None:
+        return self._client.capture_exception(exception, **kwargs)
+
+    def shutdown(self) -> None:
+        self._client.shutdown()
+
+
 class Analytics:
     """Best-effort observability wrapper that never owns application control flow."""
 
@@ -51,7 +67,7 @@ class Analytics:
             logger.warning("posthog_disabled_missing_project_api_key")
             return cls(client=None, environment=settings.environment, version=settings.version)
 
-        client = Posthog(
+        posthog_client = Posthog(
             api_key,
             host=settings.posthog_host,
             disable_geoip=True,
@@ -60,7 +76,11 @@ class Analytics:
             enable_exception_autocapture=False,
             capture_exception_code_variables=False,
         )
-        return cls(client=client, environment=settings.environment, version=settings.version)
+        return cls(
+            client=_PostHogAdapter(posthog_client),
+            environment=settings.environment,
+            version=settings.version,
+        )
 
     @property
     def enabled(self) -> bool:
