@@ -11,24 +11,26 @@ from sentinel_agents.schemas import QualityLabel, ReportOutput
 from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
 
-def fixture_context(**overrides: object) -> AnalysisContext:
-    payload: dict[str, object] = {
-        "asset": "BTC",
-        "asset_type": "crypto",
-        "price": 100000.0,
-        "change_percent_24h": 1.8,
-        "headlines": (
+def fixture_context(
+    *,
+    change_percent_24h: float = 1.8,
+    vix: float = 16.4,
+) -> AnalysisContext:
+    return AnalysisContext(
+        asset="BTC",
+        asset_type="crypto",
+        price=100000.0,
+        change_percent_24h=change_percent_24h,
+        headlines=(
             "Global markets digest mixed macro signals",
             "Digital assets remain sensitive to liquidity conditions",
         ),
-        "dxy": 104.2,
-        "us10y": 4.38,
-        "vix": 16.4,
-        "source": "mock",
-        "data_status": "fixture",
-    }
-    payload.update(overrides)
-    return AnalysisContext(**payload)  # type: ignore[arg-type]
+        dxy=104.2,
+        us10y=4.38,
+        vix=vix,
+        source="mock",
+        data_status="fixture",
+    )
 
 
 def test_pipeline_is_semantically_deterministic_for_identical_inputs() -> None:
