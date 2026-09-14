@@ -14,6 +14,14 @@ from app.core.analytics import Analytics
 from app.schemas.system import ErrorEnvelope, ErrorPayload
 
 
+def _request_route_template(request: Request) -> str:
+    """Return the matched route template without exporting concrete path parameters."""
+
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None)
+    return route_path if isinstance(route_path, str) else "unmatched"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register structured JSON error handlers."""
 
@@ -55,7 +63,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 exc,
                 properties={
                     "request_method": request.method,
-                    "request_path": request.url.path,
+                    "request_path": _request_route_template(request),
                 },
             )
         return error_response(
