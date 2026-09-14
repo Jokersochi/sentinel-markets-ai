@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -102,6 +103,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "CORS_ORIGINS must not contain a wildcard when credentials are enabled"
             )
+
+        if self.posthog_enabled:
+            parsed_host = urlparse(self.posthog_host)
+            if parsed_host.scheme != "https" or not parsed_host.netloc:
+                raise ValueError("POSTHOG_HOST must use HTTPS when PostHog telemetry is enabled")
 
         return self
 
