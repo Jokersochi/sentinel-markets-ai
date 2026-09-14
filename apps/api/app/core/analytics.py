@@ -28,7 +28,7 @@ class _PostHogAdapter:
         self._client = client
 
     def capture(self, event: str, **kwargs: Any) -> str | None:
-        return cast(str | None, self._client.capture(event, **kwargs))
+        return self._client.capture(event, **kwargs)
 
     def capture_exception(self, exception: BaseException | None, **kwargs: Any) -> str | None:
         return cast(str | None, self._client.capture_exception(exception, **kwargs))
