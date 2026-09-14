@@ -1,9 +1,8 @@
 """Privacy regression tests for exception telemetry."""
 
+from app.core.errors import _request_route_template
 from fastapi import Request
 from starlette.types import Scope
-
-from app.core.errors import _request_route_template
 
 
 class _RouteTemplate:
