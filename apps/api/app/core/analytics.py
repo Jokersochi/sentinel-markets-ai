@@ -1,7 +1,7 @@
 """Privacy-preserving server-side analytics and error tracking."""
 
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import structlog
 from posthog import Posthog
@@ -28,10 +28,10 @@ class _PostHogAdapter:
         self._client = client
 
     def capture(self, event: str, **kwargs: Any) -> str | None:
-        return self._client.capture(event, **kwargs)
+        return cast(str | None, self._client.capture(event, **kwargs))
 
     def capture_exception(self, exception: BaseException | None, **kwargs: Any) -> str | None:
-        return self._client.capture_exception(exception, **kwargs)
+        return cast(str | None, self._client.capture_exception(exception, **kwargs))
 
     def shutdown(self) -> None:
         self._client.shutdown()
