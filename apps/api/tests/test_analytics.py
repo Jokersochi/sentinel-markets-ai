@@ -28,6 +28,21 @@ def test_analytics_is_disabled_by_default() -> None:
     assert analytics.enabled is False
 
 
+def test_analytics_can_construct_enabled_sdk_client() -> None:
+    analytics = Analytics.from_settings(
+        Settings(
+            environment="test",
+            posthog_enabled=True,
+            posthog_project_api_key="phc_test_key",
+        )
+    )
+
+    try:
+        assert analytics.enabled is True
+    finally:
+        analytics.shutdown()
+
+
 def test_capture_adds_only_explicit_safe_server_properties() -> None:
     client = FakePostHogClient()
     analytics = Analytics(
