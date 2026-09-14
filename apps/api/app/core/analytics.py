@@ -89,6 +89,13 @@ class Analytics:
 
         return self._client is not None
 
+    def _safe_properties(self, properties: Mapping[str, object] | None) -> dict[str, object]:
+        """Merge event properties while forcing privacy and service metadata last."""
+
+        event_properties = dict(properties or {})
+        event_properties.update(self._base_properties)
+        return event_properties
+
     def capture(
         self,
         event: str,
@@ -101,15 +108,11 @@ class Analytics:
         if self._client is None:
             return
 
-        event_properties = dict(self._base_properties)
-        if properties:
-            event_properties.update(properties)
-
         try:
             self._client.capture(
                 event,
                 distinct_id=distinct_id,
-                properties=event_properties,
+                properties=self._safe_properties(properties),
                 disable_geoip=True,
             )
         except Exception:
@@ -126,15 +129,11 @@ class Analytics:
         if self._client is None:
             return
 
-        event_properties = dict(self._base_properties)
-        if properties:
-            event_properties.update(properties)
-
         try:
             self._client.capture_exception(
                 exception,
                 distinct_id="sentinel-api",
-                properties=event_properties,
+                properties=self._safe_properties(properties),
                 disable_geoip=True,
             )
         except Exception:
