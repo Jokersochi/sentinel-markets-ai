@@ -73,7 +73,6 @@ class Analytics:
             api_key,
             host=settings.posthog_host,
             disable_geoip=True,
-            is_server=True,
             privacy_mode=True,
             enable_exception_autocapture=False,
             capture_exception_code_variables=False,
