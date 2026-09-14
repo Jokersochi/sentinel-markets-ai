@@ -1,10 +1,14 @@
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.metrics import router as metrics_router
 from app.api.v1.router import api_router
+from app.core.analytics import Analytics
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
@@ -16,13 +20,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
 
     resolved_settings = settings or get_settings()
+    analytics = Analytics.from_settings(resolved_settings)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        analytics.capture("api started")
+        try:
+            yield
+        finally:
+            analytics.capture("api stopped")
+            analytics.shutdown()
+
     app = FastAPI(
         title=resolved_settings.name,
         version=resolved_settings.version,
         debug=resolved_settings.debug,
         description="Backend foundation for Sentinel Markets AI.",
+        lifespan=lifespan,
     )
     app.state.settings = resolved_settings
+    app.state.analytics = analytics
 
     app.add_middleware(
         CORSMiddleware,

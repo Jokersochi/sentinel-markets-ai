@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,17 @@ class Settings(BaseSettings):
     twelve_data_api_key: str | None = Field(default=None, validation_alias="TWELVE_DATA_API_KEY")
     coingecko_api_key: str | None = Field(default=None, validation_alias="COINGECKO_API_KEY")
     finnhub_api_key: str | None = Field(default=None, validation_alias="FINNHUB_API_KEY")
+
+    posthog_enabled: bool = Field(default=False, validation_alias="POSTHOG_ENABLED")
+    posthog_project_api_key: str | None = Field(
+        default=None,
+        validation_alias="POSTHOG_PROJECT_API_KEY",
+    )
+    posthog_host: str = Field(
+        default="https://us.i.posthog.com",
+        validation_alias="POSTHOG_HOST",
+    )
+
     paper_runtime_interval_seconds: int = Field(
         default=3600, ge=60, validation_alias="PAPER_RUNTIME_INTERVAL_SECONDS"
     )
@@ -78,6 +90,7 @@ class Settings(BaseSettings):
             ("twelve_data_api_key", "TWELVE_DATA_API_KEY"),
             ("coingecko_api_key", "COINGECKO_API_KEY"),
             ("finnhub_api_key", "FINNHUB_API_KEY"),
+            ("posthog_project_api_key", "POSTHOG_PROJECT_API_KEY"),
         ]
         for field_name, secret_key in secret_fields:
             vault_value = get_secret(secret_key)
@@ -90,6 +103,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "CORS_ORIGINS must not contain a wildcard when credentials are enabled"
             )
+
+        if self.posthog_enabled:
+            parsed_host = urlparse(self.posthog_host)
+            if parsed_host.scheme != "https" or not parsed_host.netloc:
+                raise ValueError("POSTHOG_HOST must use HTTPS when PostHog telemetry is enabled")
 
         return self
 
