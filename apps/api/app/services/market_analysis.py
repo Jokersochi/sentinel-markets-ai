@@ -10,6 +10,12 @@ from app.schemas.market import (
     NewsItemResponse,
     QuoteResponse,
 )
+from sentinel_agents.pipeline import (
+    AnalysisContext,
+    DeterministicAnalysisPipeline,
+    infer_asset_type,
+)
+from sentinel_agents.schemas import ReportOutput
 from sentinel_data.mock import MockMacroProvider, MockMarketDataProvider, MockNewsProvider
 from sentinel_data.providers import MacroSnapshot, MarketQuote, NewsItem
 from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
@@ -18,17 +24,19 @@ DEFAULT_WATCHLIST = ["BTC", "ETH", "SOL", "SPY", "QQQ", "NVDA", "AAPL"]
 
 
 class MarketAnalysisService:
-    """Build demo brief and symbol analysis responses."""
+    """Build demo brief and strict multi-agent symbol analysis responses."""
 
     def __init__(
         self,
         market_data: MockMarketDataProvider | None = None,
         news: MockNewsProvider | None = None,
         macro: MockMacroProvider | None = None,
+        pipeline: DeterministicAnalysisPipeline | None = None,
     ) -> None:
         self._market_data = market_data or MockMarketDataProvider()
         self._news = news or MockNewsProvider()
         self._macro = macro or MockMacroProvider()
+        self._pipeline = pipeline or DeterministicAnalysisPipeline()
 
     def build_brief(self) -> BriefResponse:
         """Build a demo daily market brief."""
@@ -51,26 +59,36 @@ class MarketAnalysisService:
         )
 
     def analyze_symbol(self, symbol: str) -> AnalyzeResponse:
-        """Build a deterministic demo analysis for one symbol."""
+        """Build deterministic demo analysis through strict multi-agent contracts."""
 
         quote = self._market_data.get_quote(symbol)
-        stance = _stance_for_change(quote.change_percent_24h)
-        risk_score = _risk_score_for_symbol(quote.symbol, quote.change_percent_24h)
+        macro = self._macro.get_snapshot()
+        headlines = self._news.get_headlines()
+        report = self._pipeline.run(
+            AnalysisContext(
+                asset=quote.symbol,
+                asset_type=infer_asset_type(quote.symbol),
+                price=quote.price,
+                change_percent_24h=quote.change_percent_24h,
+                headlines=tuple(item.title for item in headlines),
+                dxy=macro.dxy,
+                us10y=macro.us10y,
+                vix=macro.vix,
+                source=quote.source,
+                data_status="fixture",
+            )
+        )
 
         return AnalyzeResponse(
             mode="demo",
             freshness=_fixture_freshness(),
             symbol=quote.symbol,
             quote=_quote_response(quote),
-            stance=stance,
-            risk_score=risk_score,
-            confidence=0.62,
-            factors=[
-                f"24h change is {quote.change_percent_24h:.1f}%.",
-                "Macro and liquidity context should be checked before forming a thesis.",
-                "Demo mode uses static data and cannot validate live execution risk.",
-            ],
-            disclaimer=ANALYTICS_DISCLAIMER,
+            stance=report.stance,
+            risk_score=report.risk_score,
+            confidence=report.confidence,
+            factors=_report_factors(report),
+            disclaimer=report.disclaimer,
         )
 
 
@@ -106,15 +124,12 @@ def _macro_response(snapshot: MacroSnapshot) -> MacroSnapshotResponse:
     )
 
 
-def _stance_for_change(change_percent_24h: float) -> str:
-    if change_percent_24h >= 1.0:
-        return "constructive"
-    if change_percent_24h <= -1.0:
-        return "cautious"
-    return "neutral"
-
-
-def _risk_score_for_symbol(symbol: str, change_percent_24h: float) -> int:
-    base_score = 65 if symbol in {"BTC", "ETH", "SOL"} else 45
-    volatility_adjustment = min(int(abs(change_percent_24h) * 5), 20)
-    return min(base_score + volatility_adjustment, 100)
+def _report_factors(report: ReportOutput) -> list[str]:
+    factors = [
+        report.summary,
+        *report.bullish_case,
+        *report.bearish_case,
+        *report.key_risks[:2],
+        *report.what_to_watch[:1],
+    ]
+    return list(dict.fromkeys(factors))
