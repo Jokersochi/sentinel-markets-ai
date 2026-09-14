@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -29,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             analytics.capture("api stopped")
-            analytics.shutdown()
+            await asyncio.to_thread(analytics.shutdown)
 
     app = FastAPI(
         title=resolved_settings.name,
