@@ -120,9 +120,7 @@ def _agent(
 
 
 def _run_agents(request: MockAnalysisInput) -> list[AgentOutput]:
-    price_score = _clamp(
-        request.price_change_pct / max(request.volatility_pct, 1.0), -1.0, 1.0
-    )
+    price_score = _clamp(request.price_change_pct / max(request.volatility_pct, 1.0), -1.0, 1.0)
     volatility_risk = round(_clamp(30 + request.volatility_pct * 7, 0, 100))
     macro_risk = round(_clamp(50 + request.macro_pressure * 30, 0, 100))
     combined_risk = round(_clamp(0.6 * volatility_risk + 0.4 * macro_risk, 0, 100))
@@ -199,9 +197,7 @@ def _confidence_cap(request: MockAnalysisInput) -> tuple[float, list[str]]:
 def _stance_and_agreement(outputs: list[AgentOutput]) -> tuple[ReportStance, float]:
     weights = {"bullish": 1.0, "bearish": -1.0, "neutral": 0.0, "mixed": 0.0}
     aggregate = fmean(weights[output.signal] * output.confidence for output in outputs)
-    counts = {
-        signal: sum(output.signal == signal for output in outputs) for signal in weights
-    }
+    counts = {signal: sum(output.signal == signal for output in outputs) for signal in weights}
     agreement = max(counts.values()) / len(outputs)
     directional = {output.signal for output in outputs} & {"bullish", "bearish"}
     if len(directional) == 2 and abs(aggregate) < 0.2:
@@ -224,9 +220,7 @@ def _jsonable(value: object) -> object:
 
 
 def _hash_payload(value: object) -> str:
-    encoded = json.dumps(
-        _jsonable(value), sort_keys=True, separators=(",", ":")
-    ).encode()
+    encoded = json.dumps(_jsonable(value), sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -240,9 +234,7 @@ class DeterministicMockPipeline:
         outputs = _run_agents(request)
         stance, agreement = _stance_and_agreement(outputs)
         confidence_cap, cap_reasons = _confidence_cap(request)
-        raw_confidence = fmean(output.confidence for output in outputs) * (
-            0.5 + agreement / 2
-        )
+        raw_confidence = fmean(output.confidence for output in outputs) * (0.5 + agreement / 2)
         confidence = round(min(raw_confidence, confidence_cap), 4)
         risk_score = round(
             0.5 * next(o.risk_score for o in outputs if o.agent_name == "risk_agent")

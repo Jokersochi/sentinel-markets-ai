@@ -31,9 +31,7 @@ _SOFT_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ),
     (
         "guaranteed_profit",
-        re.compile(
-            r"\b(?:guaranteed profit|гарантированн(?:ая|ую) прибыль)\b", re.IGNORECASE
-        ),
+        re.compile(r"\b(?:guaranteed profit|гарантированн(?:ая|ую) прибыль)\b", re.IGNORECASE),
         "an uncertain market outcome",
     ),
     (
@@ -72,15 +70,9 @@ def _map_text(report: ReportOutput, transform: Callable[[str], str]) -> ReportOu
         return agent.model_copy(
             update={
                 "summary": transform(agent.summary),
-                "bullish_factors": [
-                    transform(value) for value in agent.bullish_factors
-                ],
-                "bearish_factors": [
-                    transform(value) for value in agent.bearish_factors
-                ],
-                "neutral_factors": [
-                    transform(value) for value in agent.neutral_factors
-                ],
+                "bullish_factors": [transform(value) for value in agent.bullish_factors],
+                "bearish_factors": [transform(value) for value in agent.bearish_factors],
+                "neutral_factors": [transform(value) for value in agent.neutral_factors],
                 "risks": [transform(value) for value in agent.risks],
                 "limitations": [transform(value) for value in agent.limitations],
             }
@@ -125,9 +117,7 @@ class ComplianceGuard:
 
     def review(self, report: ReportOutput) -> ComplianceDecision:
         original_text = _all_text(report)
-        hard_violations = [
-            name for name, pattern in _HARD_RULES if pattern.search(original_text)
-        ]
+        hard_violations = [name for name, pattern in _HARD_RULES if pattern.search(original_text)]
         if hard_violations:
             return ComplianceDecision(approved=False, violations=hard_violations)
 
