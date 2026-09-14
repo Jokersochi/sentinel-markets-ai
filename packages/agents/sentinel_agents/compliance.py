@@ -93,6 +93,7 @@ def _map_text(report: ReportOutput, transform: Callable[[str], str]) -> ReportOu
 def _all_text(report: ReportOutput) -> str:
     values = [
         report.summary,
+        report.disclaimer,
         *report.bullish_case,
         *report.bearish_case,
         *report.key_risks,
@@ -132,7 +133,7 @@ class ComplianceGuard:
             return sanitized
 
         sanitized = _map_text(report, sanitize)
-        if APPROVED_DISCLAIMER not in sanitized.disclaimer:
+        if sanitized.disclaimer != APPROVED_DISCLAIMER:
             sanitized = sanitized.model_copy(update={"disclaimer": APPROVED_DISCLAIMER})
             violations.append("non_standard_disclaimer")
 

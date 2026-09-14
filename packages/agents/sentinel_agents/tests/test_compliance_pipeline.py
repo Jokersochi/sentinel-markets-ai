@@ -96,6 +96,20 @@ def test_compliance_blocks_personal_allocation_claim() -> None:
     assert decision.violations == ["personal_allocation"]
 
 
+def test_compliance_blocks_advice_appended_to_approved_disclaimer() -> None:
+    source = DeterministicMockPipeline().run(fixture_request()).report
+    assert source is not None
+    unsafe = source.model_copy(
+        update={"disclaimer": f"{APPROVED_DISCLAIMER} Invest 50% of your portfolio."}
+    )
+
+    decision = ComplianceGuard().review(unsafe)
+
+    assert decision.approved is False
+    assert decision.sanitized_report is None
+    assert decision.violations == ["personal_allocation"]
+
+
 def test_report_contract_still_enforces_confidence_cap() -> None:
     quality = QualityLabel(
         data_quality="low",
