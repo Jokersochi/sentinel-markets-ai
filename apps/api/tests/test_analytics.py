@@ -59,12 +59,31 @@ def test_capture_adds_only_explicit_safe_server_properties() -> None:
     assert kwargs["distinct_id"] == "sentinel-api"
     assert kwargs["disable_geoip"] is True
     assert kwargs["properties"] == {
+        "strategy_version": "v2.8",
         "service": "sentinel-api",
         "environment": "test",
         "app_version": "1.2.3",
         "$process_person_profile": False,
-        "strategy_version": "v2.8",
     }
+
+
+def test_capture_cannot_reenable_person_profile_processing() -> None:
+    client = FakePostHogClient()
+    analytics = Analytics(client=client, environment="test", version="1.2.3")
+
+    analytics.capture(
+        "malicious override attempt",
+        properties={
+            "$process_person_profile": True,
+            "service": "untrusted-service",
+            "environment": "production",
+        },
+    )
+
+    _, kwargs = client.events[0]
+    assert kwargs["properties"]["$process_person_profile"] is False
+    assert kwargs["properties"]["service"] == "sentinel-api"
+    assert kwargs["properties"]["environment"] == "test"
 
 
 def test_capture_exception_does_not_require_request_payloads() -> None:
