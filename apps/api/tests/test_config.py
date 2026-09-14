@@ -1,5 +1,7 @@
-from app.core.config import Settings
+import pytest
 from pytest import MonkeyPatch
+
+from app.core.config import Settings
 
 
 def test_settings_load_from_environment(monkeypatch: MonkeyPatch) -> None:
@@ -60,3 +62,13 @@ def test_posthog_is_disabled_by_default() -> None:
 
     assert settings.posthog_enabled is False
     assert settings.posthog_project_api_key is None
+
+
+def test_enabled_posthog_requires_https_host() -> None:
+    with pytest.raises(ValueError, match="POSTHOG_HOST must use HTTPS"):
+        Settings(
+            environment="test",
+            posthog_enabled=True,
+            posthog_project_api_key="phc_test_key",
+            posthog_host="http://posthog.internal",
+        )
