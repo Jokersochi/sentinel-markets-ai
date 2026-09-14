@@ -6,11 +6,10 @@ explicit analysis context into strict ``AgentOutput`` values and one ``ReportOut
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from statistics import fmean
-
-from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
 from sentinel_agents.schemas import (
     AgentOutput,
@@ -24,6 +23,7 @@ from sentinel_agents.schemas import (
     ReportOutput,
     ReportStance,
 )
+from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
 
 @dataclass(frozen=True)
@@ -329,12 +329,11 @@ class DeterministicAnalysisPipeline:
         )
         confidence_cap = _CONFIDENCE_CAP[context.data_status]
         confidence = round(min(raw_confidence, confidence_cap), 3)
-        event_risk = _event_risk(context)
         quality = QualityLabel(
             data_quality=_DATA_QUALITY_LABEL[context.data_status],
             agent_agreement=round(agreement, 3),
             historical_sample=None,
-            event_risk=event_risk,
+            event_risk=_event_risk(context),
             confidence_cap=confidence_cap,
             reasons=[
                 f"Data status is {context.data_status}.",
@@ -415,15 +414,13 @@ def _summary_for_stance(stance: ReportStance) -> str:
     return "Deterministic agents do not identify a strong directional analytical view."
 
 
-def _dedupe(values: object) -> list[str]:
-    """Return stable unique strings from a generator/iterable without reordering them."""
+def _dedupe(values: Iterable[str]) -> list[str]:
+    """Return stable unique strings without reordering them."""
 
-    if not hasattr(values, "__iter__"):
-        return []
     unique: list[str] = []
     seen: set[str] = set()
-    for value in values:  # type: ignore[union-attr]
-        if isinstance(value, str) and value not in seen:
+    for value in values:
+        if value not in seen:
             seen.add(value)
             unique.append(value)
     return unique
