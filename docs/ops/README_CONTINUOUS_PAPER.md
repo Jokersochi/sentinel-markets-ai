@@ -1,0 +1,1 @@
+Continuous PAPER operations are governed by CONTINUOUS_PAPER_TRADING_KPI.md. This mode must remain paper-only and fail-closed on invalid market data.
