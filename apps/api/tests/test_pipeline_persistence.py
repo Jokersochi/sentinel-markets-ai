@@ -182,3 +182,27 @@ async def test_pipeline_identity_mismatch_stages_nothing(db_session: AsyncSessio
     assert await count_rows(db_session, AgentOutputRecord) == 0
     assert await count_rows(db_session, Report) == 0
     assert await count_rows(db_session, AuditLog) == 0
+
+
+@pytest.mark.asyncio
+async def test_replay_rejects_incomplete_persisted_audit_trail(db_session: AsyncSession) -> None:
+    job = await create_job(db_session)
+    result = pipeline_result()
+    await AnalysisPersistenceService.persist_pipeline_result(
+        db_session,
+        job_id=job.id,
+        result=result,
+    )
+    last_audit = await db_session.scalar(
+        select(AuditLog).where(AuditLog.object_id == str(job.id)).order_by(AuditLog.id.desc())
+    )
+    assert last_audit is not None
+    await db_session.delete(last_audit)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="persisted pipeline result is incomplete"):
+        await AnalysisPersistenceService.persist_pipeline_result(
+            db_session,
+            job_id=job.id,
+            result=result,
+        )

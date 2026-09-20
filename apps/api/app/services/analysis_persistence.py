@@ -29,6 +29,15 @@ class AnalysisPersistenceService:
         return job
 
     @staticmethod
+    async def _load_job_for_update(session: AsyncSession, job_id: int) -> AnalysisJob:
+        job = await session.scalar(
+            select(AnalysisJob).where(AnalysisJob.id == job_id).with_for_update()
+        )
+        if job is None:
+            raise ValueError(f"analysis job {job_id} does not exist")
+        return job
+
+    @staticmethod
     def _validate_identity(
         job: AnalysisJob,
         *,
@@ -135,11 +144,21 @@ class AnalysisPersistenceService:
         The method flushes but never commits. Callers retain commit/rollback control. Exact
         approved replays and exact blocked replays are idempotent; conflicting replays fail.
         """
-        job = await cls._load_job(session, job_id)
+        job = await cls._load_job_for_update(session, job_id)
         existing_report = await session.scalar(select(Report).where(Report.job_id == job.id))
         existing_output_count = int(
             await session.scalar(
                 select(func.count(AgentOutputRecord.id)).where(AgentOutputRecord.job_id == job.id)
+            )
+            or 0
+        )
+        existing_audit_count = int(
+            await session.scalar(
+                select(func.count(AuditLog.id)).where(
+                    AuditLog.object_type == "analysis_job",
+                    AuditLog.object_id == str(job.id),
+                    AuditLog.action.like("analysis.pipeline.%"),
+                )
             )
             or 0
         )
@@ -149,12 +168,18 @@ class AnalysisPersistenceService:
                 result.report is not None
                 and existing_report.output_json == result.report.model_dump(mode="json")
             ):
+                if existing_output_count != len(result.report.agent_outputs) or (
+                    existing_audit_count != len(result.audit_events)
+                ):
+                    raise ValueError("persisted pipeline result is incomplete")
                 return existing_report
             raise ValueError("analysis job already has a different persisted report")
 
         blocked_message = ",".join(result.compliance.violations)
         if job.status == "blocked":
             if result.report is None and job.error_message == blocked_message:
+                if existing_output_count or existing_audit_count != len(result.audit_events):
+                    raise ValueError("persisted blocked pipeline result is incomplete")
                 return None
             raise ValueError("analysis job already has a different blocked result")
         if job.status == "completed" or existing_output_count:
