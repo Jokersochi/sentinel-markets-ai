@@ -25,6 +25,7 @@ from sentinel_agents.runtime import (
 from sentinel_agents.runtime.market_data import AsyncQuoteProvider
 from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.finnhub import FinnhubProvider
+from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sentinel_data.stock_provider import TwelveDataProvider
 
@@ -46,6 +47,13 @@ def build_runtime(
     equity_provider: AsyncQuoteProvider | None = None
     crypto_provider: AsyncQuoteProvider
 
+    # Crypto execution data is intentionally independent from the equity handoff.
+    # Public Kraken top-of-book data is available 24/7 and carries executable
+    # bid/ask sizes plus a recent-trade timestamp, so stale/closed ETF data cannot
+    # freeze BTC/ETH/SOL PAPER trading.
+    crypto_provider = KrakenExecutableCryptoProvider(settings.coingecko_api_key)
+    logger.info("paper runtime crypto source: Kraken public executable top book (read only)")
+
     if settings.paper_equity_snapshot_path:
         snapshot_spread_pct = settings.paper_equity_snapshot_max_spread_bps / 10_000.0
         equity_provider = SnapshotEquityProvider(
@@ -54,25 +62,14 @@ def build_runtime(
             max_source_spread_pct=snapshot_spread_pct,
             require_market_open=True,
         )
-        crypto_provider = SnapshotEquityProvider(
-            settings.paper_equity_snapshot_path,
-            max_age_seconds=300,
-            max_source_spread_pct=snapshot_spread_pct,
-            require_market_open=False,
-        )
-        logger.info("paper runtime market source: fail-closed executable snapshot bridge")
+        logger.info("paper runtime equity source: fail-closed executable snapshot bridge")
     else:
-        crypto_provider = CoinGeckoProvider(settings.coingecko_api_key)
         if settings.finnhub_api_key:
             equity_provider = FinnhubProvider(settings.finnhub_api_key)
             logger.info("paper runtime equity source: finnhub")
         elif settings.twelve_data_api_key:
             equity_provider = TwelveDataProvider(settings.twelve_data_api_key)
             logger.info("paper runtime equity source: twelve_data")
-        logger.warning(
-            "paper runtime executable snapshot is not configured; crypto provider is context-only "
-            "for new entries because top-book liquidity is unavailable"
-        )
 
     gateway = CompositeMarketDataGateway(
         crypto_provider=crypto_provider,

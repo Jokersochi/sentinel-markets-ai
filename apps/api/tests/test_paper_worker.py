@@ -5,7 +5,13 @@ import pytest
 from app.core.config import Settings
 from app.workers.paper_runtime import build_runtime, warm_start_crypto_history
 from sentinel_agents.lab import AssetClass
-from sentinel_agents.runtime import InMemoryRuntimeStore, MarketObservation
+from sentinel_agents.runtime import (
+    CompositeMarketDataGateway,
+    InMemoryRuntimeStore,
+    MarketObservation,
+)
+from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
+from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sqlalchemy import create_engine, inspect
 
 NOW = datetime(2026, 8, 15, 5, 30, tzinfo=UTC)
@@ -27,6 +33,26 @@ def test_build_runtime_can_initialize_sqlite_pilot_schema(tmp_path: Path) -> Non
         } <= tables
     finally:
         engine.dispose()
+        ledger.close()
+        store.close()
+
+
+def test_build_runtime_keeps_crypto_live_when_equity_snapshot_is_configured(
+    tmp_path: Path,
+) -> None:
+    database_url = f"sqlite:///{tmp_path / 'paper-24x7.db'}"
+    settings = Settings(
+        database_url=database_url,
+        cors_origins=["https://example.test"],
+        paper_equity_snapshot_path=str(tmp_path / "market_snapshot.json"),
+    )
+
+    runtime, ledger, store = build_runtime(settings, create_schema=True)
+    try:
+        assert isinstance(runtime.gateway, CompositeMarketDataGateway)
+        assert isinstance(runtime.gateway.crypto_provider, KrakenExecutableCryptoProvider)
+        assert isinstance(runtime.gateway.equity_provider, SnapshotEquityProvider)
+    finally:
         ledger.close()
         store.close()
 

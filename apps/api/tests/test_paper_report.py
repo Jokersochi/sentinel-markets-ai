@@ -38,7 +38,7 @@ def test_paper_report_exposes_feature_and_ledger_telemetry(tmp_path: Path) -> No
             timestamp=NOW,
             version="v2",
             event_type="OPEN",
-            payload={"symbol": "BTC/USD", "side": "short", "price": 100.0},
+            payload={"symbol": "BTC/USD", "side": "short", "price": 100.0, "notional": 100.0},
         )
         ledger.append(timestamp=NOW, version="SYSTEM", event_type="CHECKPOINT", payload={})
         store.save_observations(
@@ -78,6 +78,10 @@ def test_paper_report_exposes_feature_and_ledger_telemetry(tmp_path: Path) -> No
     assert report["run_count"] == 1
     assert report["history_samples"] == {"BTC/USD": 1}
     assert report["ledger_events"] == {"CHECKPOINT": 1, "OPEN": 1}
+    assert report["daily_activity"]["gross_open_notional_usd"] == 100.0
+    assert report["daily_activity"]["target_open_notional_usd"] == 500.0
+    assert report["daily_activity"]["target_met"] is False
+    assert report["daily_activity"]["shortfall_usd"] == 400.0
     assert report["feature_diagnostics"]["BTC/USD"]["samples"] == 1
     assert report["feature_diagnostics"]["BTC/USD"]["reliable"] is False
     assert report["latest_run"]["decisions"] == {"v2": "strict_threshold"}
