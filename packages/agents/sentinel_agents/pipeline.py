@@ -10,9 +10,10 @@ import hashlib
 import json
 from datetime import datetime
 from statistics import fmean
+from typing import Self
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from sentinel_agents.compliance import (
     APPROVED_DISCLAIMER,
@@ -35,6 +36,12 @@ from sentinel_agents.schemas import (
 
 PIPELINE_VERSION = "mock-v1"
 PROMPT_VERSION = "deterministic-rules-v1"
+AUDIT_STAGE_ORDER = (
+    "input_validated",
+    "agents_completed",
+    "report_synthesized",
+    "compliance_reviewed",
+)
 
 
 class MockAnalysisInput(StrictModel):
@@ -62,6 +69,25 @@ class PipelineResult(StrictModel):
     report: ReportOutput | None
     compliance: ComplianceDecision
     audit_events: list[AuditEvent]
+
+    @model_validator(mode="after")
+    def enforce_consistent_terminal_state(self) -> Self:
+        """Prevent persistence of contradictory compliance/report states."""
+        if self.compliance.approved:
+            if self.report is None or self.report != self.compliance.sanitized_report:
+                raise ValueError("approved pipeline result must expose the sanitized report")
+            expected_status = "approved"
+        else:
+            if self.report is not None:
+                raise ValueError("blocked pipeline result cannot expose a report")
+            expected_status = "blocked"
+
+        stages = tuple(event.stage for event in self.audit_events)
+        if stages != AUDIT_STAGE_ORDER:
+            raise ValueError("pipeline audit events must follow the canonical stage order")
+        if self.audit_events[-1].status != expected_status:
+            raise ValueError("pipeline result must contain one matching compliance audit event")
+        return self
 
 
 def _clamp(value: float, lower: float, upper: float) -> float:

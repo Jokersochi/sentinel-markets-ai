@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from sentinel_agents.schemas import AgentOutput, ReportOutput, StrictModel
 
@@ -63,6 +64,13 @@ class ComplianceDecision(StrictModel):
     approved: bool
     violations: list[str] = Field(default_factory=list)
     sanitized_report: ReportOutput | None = None
+
+    @model_validator(mode="after")
+    def enforce_publishable_state(self) -> Self:
+        """An approved decision must carry a report; a block must never carry one."""
+        if self.approved != (self.sanitized_report is not None):
+            raise ValueError("approved must match sanitized_report presence")
+        return self
 
 
 def _map_text(report: ReportOutput, transform: Callable[[str], str]) -> ReportOutput:
