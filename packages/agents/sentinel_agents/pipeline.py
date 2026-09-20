@@ -66,6 +66,9 @@ class AuditEvent(StrictModel):
 
 
 class PipelineResult(StrictModel):
+    asset: str = Field(min_length=1)
+    asset_type: AssetType
+    timeframe: str = Field(min_length=1)
     report: ReportOutput | None
     compliance: ComplianceDecision
     audit_events: list[AuditEvent]
@@ -76,6 +79,10 @@ class PipelineResult(StrictModel):
         if self.compliance.approved:
             if self.report is None or self.report != self.compliance.sanitized_report:
                 raise ValueError("approved pipeline result must expose the sanitized report")
+            identity = (self.asset, self.asset_type, self.timeframe)
+            report_identity = (self.report.asset, self.report.asset_type, self.report.timeframe)
+            if identity != report_identity:
+                raise ValueError("pipeline identity must match the approved report")
             expected_status = "approved"
         else:
             if self.report is not None:
@@ -331,6 +338,9 @@ class DeterministicMockPipeline:
             ),
         ]
         return PipelineResult(
+            asset=request.asset.upper(),
+            asset_type=request.asset_type,
+            timeframe=request.timeframe,
             report=final_report,
             compliance=decision,
             audit_events=audit_events,

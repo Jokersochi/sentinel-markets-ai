@@ -14,7 +14,7 @@ from app.models.analysis import AgentOutputRecord, AnalysisJob, Report
 from app.models.audit_log import AuditLog
 from sentinel_agents.pipeline import AuditEvent, PipelineResult
 from sentinel_agents.schemas import AgentOutput, ReportOutput
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -145,50 +145,88 @@ class AnalysisPersistenceService:
         approved replays and exact blocked replays are idempotent; conflicting replays fail.
         """
         job = await cls._load_job_for_update(session, job_id)
-        existing_report = await session.scalar(select(Report).where(Report.job_id == job.id))
-        existing_output_count = int(
-            await session.scalar(
-                select(func.count(AgentOutputRecord.id)).where(AgentOutputRecord.job_id == job.id)
-            )
-            or 0
+        cls._validate_identity(
+            job,
+            asset=result.asset,
+            asset_type=result.asset_type,
+            timeframe=result.timeframe,
         )
-        existing_audit_count = int(
-            await session.scalar(
-                select(func.count(AuditLog.id)).where(
-                    AuditLog.object_type == "analysis_job",
-                    AuditLog.object_id == str(job.id),
-                    AuditLog.action.like("analysis.pipeline.%"),
-                )
+        if result.report is not None:
+            cls._validate_identity(
+                job,
+                asset=result.report.asset,
+                asset_type=result.report.asset_type,
+                timeframe=result.report.timeframe,
             )
-            or 0
+            names = [output.agent_name for output in result.report.agent_outputs]
+            if len(names) != len(set(names)):
+                raise ValueError("pipeline result contains duplicate agent names")
+            for output in result.report.agent_outputs:
+                cls._validate_identity(
+                    job,
+                    asset=output.asset,
+                    asset_type=output.asset_type,
+                    timeframe=output.timeframe,
+                )
+
+        existing_report = await session.scalar(select(Report).where(Report.job_id == job.id))
+        existing_outputs = list(
+            (
+                await session.scalars(
+                    select(AgentOutputRecord)
+                    .where(AgentOutputRecord.job_id == job.id)
+                    .order_by(AgentOutputRecord.id)
+                )
+            ).all()
+        )
+        existing_audits = list(
+            (
+                await session.scalars(
+                    select(AuditLog)
+                    .where(
+                        AuditLog.object_type == "analysis_job",
+                        AuditLog.object_id == str(job.id),
+                        AuditLog.action.like("analysis.pipeline.%"),
+                    )
+                    .order_by(AuditLog.id)
+                )
+            ).all()
         )
 
         if existing_report is not None:
             if (
                 result.report is not None
+                and job.status == "completed"
+                and existing_report.output_json == result.report.model_dump(mode="json")
+                and cls._agent_records_match(existing_outputs, result.report.agent_outputs)
+                and cls._audit_records_match(job, existing_audits, result.audit_events)
+            ):
+                return existing_report
+            if (
+                result.report is not None
                 and existing_report.output_json == result.report.model_dump(mode="json")
             ):
-                if existing_output_count != len(result.report.agent_outputs) or (
-                    existing_audit_count != len(result.audit_events)
-                ):
-                    raise ValueError("persisted pipeline result is incomplete")
-                return existing_report
+                raise ValueError("persisted pipeline result is incomplete")
             raise ValueError("analysis job already has a different persisted report")
 
         blocked_message = ",".join(result.compliance.violations)
         if job.status == "blocked":
-            if result.report is None and job.error_message == blocked_message:
-                if existing_output_count or existing_audit_count != len(result.audit_events):
-                    raise ValueError("persisted blocked pipeline result is incomplete")
+            if (
+                result.report is None
+                and job.error_code == "compliance_blocked"
+                and job.error_message == blocked_message
+                and not existing_outputs
+                and cls._audit_records_match(job, existing_audits, result.audit_events)
+            ):
                 return None
-            raise ValueError("analysis job already has a different blocked result")
-        if job.status == "completed" or existing_output_count:
+            raise ValueError("analysis job already has a different or incomplete blocked result")
+        if job.status not in {"queued", "running"} or existing_outputs or existing_audits:
             raise ValueError("analysis job has an incomplete or conflicting persisted result")
 
         processed_at = datetime.now(UTC)
-        job.started_at = job.started_at or processed_at
 
         if result.report is None:
+            job.started_at = job.started_at or processed_at
             job.status = "blocked"
             job.completed_at = processed_at
             job.error_code = "compliance_blocked"
@@ -197,33 +235,58 @@ class AnalysisPersistenceService:
             await session.flush()
             return None
 
-        cls._validate_identity(
-            job,
-            asset=result.report.asset,
-            asset_type=result.report.asset_type,
-            timeframe=result.report.timeframe,
-        )
-        names = [output.agent_name for output in result.report.agent_outputs]
-        if len(names) != len(set(names)):
-            raise ValueError("pipeline result contains duplicate agent names")
-        for output in result.report.agent_outputs:
-            cls._validate_identity(
-                job,
-                asset=output.asset,
-                asset_type=output.asset_type,
-                timeframe=output.timeframe,
-            )
-
         records = [cls._agent_record(job, output) for output in result.report.agent_outputs]
         report = cls._report_record(job, result.report)
         session.add_all([*records, report])
         cls._append_pipeline_audit_events(session, job=job, events=result.audit_events)
+        job.started_at = job.started_at or processed_at
         job.status = "completed"
         job.completed_at = processed_at
         job.error_code = None
         job.error_message = None
         await session.flush()
         return report
+
+    @staticmethod
+    def _agent_records_match(
+        records: list[AgentOutputRecord],
+        outputs: list[AgentOutput],
+    ) -> bool:
+        expected = {output.agent_name: output.model_dump(mode="json") for output in outputs}
+        return len(records) == len(expected) and all(
+            record.agent_name in expected and record.output_json == expected[record.agent_name]
+            for record in records
+        )
+
+    @staticmethod
+    def _audit_records_match(
+        job: AnalysisJob,
+        records: list[AuditLog],
+        events: list[AuditEvent],
+    ) -> bool:
+        if len(records) != len(events):
+            return False
+        previous_hash: str | None = None
+        for record, event in zip(records, events, strict=True):
+            payload = event.model_dump(mode="json")
+            expected_hash = _audit_record_hash(
+                job_id=job.id,
+                previous_hash=previous_hash,
+                payload=payload,
+            )
+            if (
+                record.actor_subject != job.owner_subject
+                or record.action != f"analysis.pipeline.{event.stage}"
+                or record.object_type != "analysis_job"
+                or record.object_id != str(job.id)
+                or record.correlation_id != job.correlation_id
+                or record.payload_json != payload
+                or record.previous_hash != previous_hash
+                or record.record_hash != expected_hash
+            ):
+                return False
+            previous_hash = expected_hash
+        return True
 
     @staticmethod
     def _append_pipeline_audit_events(

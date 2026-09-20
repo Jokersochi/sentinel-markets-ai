@@ -148,6 +148,9 @@ def test_pipeline_result_rejects_report_that_differs_from_compliance_output() ->
 
     with pytest.raises(ValueError, match="sanitized report"):
         PipelineResult(
+            asset=valid.asset,
+            asset_type=valid.asset_type,
+            timeframe=valid.timeframe,
             report=altered,
             compliance=valid.compliance,
             audit_events=valid.audit_events,
@@ -165,6 +168,9 @@ def test_pipeline_result_rejects_mismatched_compliance_audit_status() -> None:
 
     with pytest.raises(ValueError, match="matching compliance audit event"):
         PipelineResult(
+            asset=valid.asset,
+            asset_type=valid.asset_type,
+            timeframe=valid.timeframe,
             report=valid.report,
             compliance=valid.compliance,
             audit_events=audit_events,
@@ -181,6 +187,9 @@ def test_pipeline_result_requires_exactly_one_compliance_audit_event() -> None:
 
     with pytest.raises(ValueError, match="canonical stage order"):
         PipelineResult(
+            asset=valid.asset,
+            asset_type=valid.asset_type,
+            timeframe=valid.timeframe,
             report=valid.report,
             compliance=valid.compliance,
             audit_events=[*valid.audit_events, duplicate],
@@ -192,6 +201,9 @@ def test_pipeline_result_rejects_reordered_audit_events() -> None:
 
     with pytest.raises(ValueError, match="canonical stage order"):
         PipelineResult(
+            asset=valid.asset,
+            asset_type=valid.asset_type,
+            timeframe=valid.timeframe,
             report=valid.report,
             compliance=valid.compliance,
             audit_events=list(reversed(valid.audit_events)),
@@ -209,3 +221,17 @@ def test_compliance_decision_rejects_blocked_with_report() -> None:
 
     with pytest.raises(ValueError, match="approved must match"):
         ComplianceDecision(approved=False, sanitized_report=report)
+
+
+def test_pipeline_result_rejects_identity_that_differs_from_report() -> None:
+    valid = DeterministicMockPipeline().run(fixture_request())
+
+    with pytest.raises(ValueError, match="identity must match"):
+        PipelineResult(
+            asset="ETH",
+            asset_type=valid.asset_type,
+            timeframe=valid.timeframe,
+            report=valid.report,
+            compliance=valid.compliance,
+            audit_events=valid.audit_events,
+        )

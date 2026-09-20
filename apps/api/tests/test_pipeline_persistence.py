@@ -64,7 +64,14 @@ def blocked_result() -> PipelineResult:
         else event
         for event in approved.audit_events
     ]
-    return PipelineResult(report=None, compliance=decision, audit_events=events)
+    return PipelineResult(
+        asset=approved.asset,
+        asset_type=approved.asset_type,
+        timeframe=approved.timeframe,
+        report=None,
+        compliance=decision,
+        audit_events=events,
+    )
 
 
 async def count_rows(session: AsyncSession, model: Any) -> int:
@@ -166,6 +173,9 @@ async def test_pipeline_identity_mismatch_stages_nothing(db_session: AsyncSessio
         update={"sanitized_report": mismatched_report}
     )
     mismatched = PipelineResult(
+        asset="ETH",
+        asset_type=result.asset_type,
+        timeframe=result.timeframe,
         report=mismatched_report,
         compliance=mismatched_decision,
         audit_events=result.audit_events,
@@ -179,6 +189,7 @@ async def test_pipeline_identity_mismatch_stages_nothing(db_session: AsyncSessio
         )
 
     assert job.status == "queued"
+    assert job.started_at is None
     assert await count_rows(db_session, AgentOutputRecord) == 0
     assert await count_rows(db_session, Report) == 0
     assert await count_rows(db_session, AuditLog) == 0
@@ -206,3 +217,51 @@ async def test_replay_rejects_incomplete_persisted_audit_trail(db_session: Async
             job_id=job.id,
             result=result,
         )
+
+
+@pytest.mark.asyncio
+async def test_blocked_pipeline_identity_mismatch_stages_nothing(
+    db_session: AsyncSession,
+) -> None:
+    job = await create_job(db_session)
+    result = blocked_result().model_copy(update={"asset": "ETH"})
+
+    with pytest.raises(ValueError, match="does not match its AnalysisJob"):
+        await AnalysisPersistenceService.persist_pipeline_result(
+            db_session,
+            job_id=job.id,
+            result=result,
+        )
+
+    assert job.status == "queued"
+    assert job.started_at is None
+    assert await count_rows(db_session, AgentOutputRecord) == 0
+    assert await count_rows(db_session, Report) == 0
+    assert await count_rows(db_session, AuditLog) == 0
+
+
+@pytest.mark.asyncio
+async def test_matching_standalone_report_is_not_accepted_as_complete_replay(
+    db_session: AsyncSession,
+) -> None:
+    job = await create_job(db_session)
+    result = pipeline_result()
+    assert result.report is not None
+    await AnalysisPersistenceService.add_report(
+        db_session,
+        job_id=job.id,
+        output=result.report,
+    )
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="persisted pipeline result is incomplete"):
+        await AnalysisPersistenceService.persist_pipeline_result(
+            db_session,
+            job_id=job.id,
+            result=result,
+        )
+
+    assert job.status == "queued"
+    assert job.started_at is None
+    assert await count_rows(db_session, AgentOutputRecord) == 0
+    assert await count_rows(db_session, AuditLog) == 0
