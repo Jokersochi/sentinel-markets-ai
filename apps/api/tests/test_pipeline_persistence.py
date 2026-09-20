@@ -99,7 +99,7 @@ async def test_approved_pipeline_result_persists_atomically(db_session: AsyncSes
         ).all()
     )
     assert audit_events[0].previous_hash is None
-    for previous, current in zip(audit_events, audit_events[1:], strict=True):
+    for previous, current in zip(audit_events[:-1], audit_events[1:], strict=True):
         assert current.previous_hash == previous.record_hash
     assert all(
         event.record_hash is not None and len(event.record_hash) == 64 for event in audit_events
