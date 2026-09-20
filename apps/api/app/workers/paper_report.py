@@ -189,6 +189,11 @@ def build_paper_report(
     trade_analytics = _trade_analytics(closed_trades)
     ledger_events = [_ledger_event_payload(row) for row in ledger_event_rows]
     latest_run_started_at = _as_utc_datetime(run["started_at"])
+    daily_activity = _daily_activity(
+        ledger_events,
+        latest_run_started_at,
+        target_open_notional_usd=500.0,
+    )
     stress_diagnostics = {
         "COSTx2": _cost_x2_diagnostics(closed_trades),
         "DELAY": _delay_diagnostics(ledger_events, histories),
@@ -236,6 +241,7 @@ def build_paper_report(
         "ledger_events": {str(row["event_type"]): int(row["events"]) for row in event_rows},
         "recent_ledger_events": recent_events,
         "trade_analytics": trade_analytics,
+        "daily_activity": daily_activity,
         "stress_diagnostics": stress_diagnostics,
         "market_data_diagnostics": market_data_diagnostics,
         "feature_diagnostics": feature_diagnostics,
@@ -269,6 +275,51 @@ def _ledger_event_payload(row: Any) -> dict[str, Any]:
         "version": str(row["version"]),
         "event_type": str(row["event_type"]),
         "payload": json.loads(str(row["payload_json"])),
+    }
+
+
+def _daily_activity(
+    ledger_events: list[dict[str, Any]],
+    now: datetime,
+    *,
+    target_open_notional_usd: float,
+) -> dict[str, Any]:
+    """Measure real forward PAPER entries for the current UTC day without forcing trades."""
+    day = _as_utc_datetime(now).date()
+    by_version = {version: 0.0 for version in SPECS}
+    open_events = 0
+    gross_open_notional = 0.0
+
+    for event in ledger_events:
+        if _as_utc_datetime(event["timestamp"]).date() != day:
+            continue
+        event_type = event["event_type"]
+        payload = event["payload"]
+        notional: float | None = None
+        if event_type == "OPEN":
+            notional = _finite_float(payload.get("notional"))
+        elif event_type == "PAIR_OPEN":
+            notional = _finite_float(payload.get("gross_notional"))
+        if notional is None or notional <= 0:
+            continue
+        open_events += 1
+        gross_open_notional += notional
+        version = event["version"]
+        if version in by_version:
+            by_version[version] += notional
+
+    return {
+        "utc_date": day.isoformat(),
+        "open_events": open_events,
+        "gross_open_notional_usd": gross_open_notional,
+        "target_open_notional_usd": target_open_notional_usd,
+        "target_met": gross_open_notional >= target_open_notional_usd,
+        "shortfall_usd": max(0.0, target_open_notional_usd - gross_open_notional),
+        "by_version_open_notional_usd": by_version,
+        "policy": (
+            "KPI only: strategies remain signal-, quality-, cost- and risk-gated; "
+            "the target never authorizes a forced PAPER entry."
+        ),
     }
 
 
