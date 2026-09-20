@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 import pytest
@@ -65,7 +66,7 @@ class _FakeKrakenProvider(KrakenExecutableCryptoProvider):
 @pytest.mark.asyncio
 async def test_kraken_provider_returns_executable_top_book() -> None:
     provider = _FakeKrakenProvider()
-    provider._context = _FakeContext()
+    provider._context = _FakeContext()  # type: ignore[assignment]
 
     quote = await provider.get_quote("BTC")
 
