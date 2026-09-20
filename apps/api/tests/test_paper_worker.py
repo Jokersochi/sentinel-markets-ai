@@ -5,7 +5,7 @@ import pytest
 from app.core.config import Settings
 from app.workers.paper_runtime import build_runtime, warm_start_crypto_history
 from sentinel_agents.lab import AssetClass
-from sentinel_agents.runtime import InMemoryRuntimeStore, MarketObservation
+from sentinel_agents.runtime import CompositeMarketDataGateway, InMemoryRuntimeStore, MarketObservation
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sqlalchemy import create_engine, inspect
@@ -45,6 +45,7 @@ def test_build_runtime_keeps_crypto_live_when_equity_snapshot_is_configured(
 
     runtime, ledger, store = build_runtime(settings, create_schema=True)
     try:
+        assert isinstance(runtime.gateway, CompositeMarketDataGateway)
         assert isinstance(runtime.gateway.crypto_provider, KrakenExecutableCryptoProvider)
         assert isinstance(runtime.gateway.equity_provider, SnapshotEquityProvider)
     finally:
