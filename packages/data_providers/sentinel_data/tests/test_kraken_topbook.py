@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.providers import MarketQuote
 
