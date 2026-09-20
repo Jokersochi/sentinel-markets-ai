@@ -85,6 +85,7 @@ jobs:
           SNAPSHOT_PATH="${PAPER_STATE_DIR}/market_snapshot.json"
           echo "PAPER_EQUITY_SNAPSHOT_PATH=${SNAPSHOT_PATH}" >> "${GITHUB_ENV}"
           echo "PAPER_SNAPSHOT_SYNC_STATUS=missing" >> "${GITHUB_ENV}"
+          echo "PAPER_MARKET_DATA_COMMIT=" >> "${GITHUB_ENV}"
 
           write_missing_snapshot() {
             printf '%s\n' '{"schema_version":1,"generated_at":null,"market_open":false,"source":"missing_snapshot","quotes":{}}' > "${SNAPSHOT_PATH}"
@@ -92,7 +93,9 @@ jobs:
 
           fetch_snapshot() {
             git fetch --force --depth=1 origin paper-market-data
+            SNAPSHOT_COMMIT="$(git rev-parse FETCH_HEAD)"
             git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
+            echo "PAPER_MARKET_DATA_COMMIT=${SNAPSHOT_COMMIT}" >> "${GITHUB_ENV}"
           }
 
           if ! git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
@@ -144,6 +147,8 @@ jobs:
           uv run python -m app.workers.paper_report
           --database-url "${DATABASE_URL}"
           --equity-snapshot "${PAPER_EQUITY_SNAPSHOT_PATH}"
+          --snapshot-commit "${PAPER_MARKET_DATA_COMMIT}"
+          --snapshot-sync-status "${PAPER_SNAPSHOT_SYNC_STATUS}"
           --output "${PAPER_STATE_DIR}/summary.json"
 
       - name: Add net-liquidation cost view
@@ -186,6 +191,7 @@ jobs:
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot handoff: ${PAPER_SNAPSHOT_SYNC_STATUS}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Market snapshot commit: ${PAPER_MARKET_DATA_COMMIT:-none}" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Entry freshness target: <= ${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Net-liquidation view: includes estimated exit commission" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Main scoreboard: v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
