@@ -25,6 +25,7 @@ from sentinel_agents.runtime import (
 from sentinel_agents.runtime.market_data import AsyncQuoteProvider
 from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.finnhub import FinnhubProvider
+from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sentinel_data.stock_provider import TwelveDataProvider
 
