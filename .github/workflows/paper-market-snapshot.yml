@@ -29,6 +29,8 @@ jobs:
       APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
       PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "900"
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
+      PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS: "120"
+      PAPER_SNAPSHOT_MIN_FRESH_ETFS: "12"
 
     steps:
       - name: Check Alpaca credentials
@@ -45,10 +47,31 @@ jobs:
           fi
 
       - name: Checkout main
-        if: steps.credentials.outputs.available == 'true'
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Audit external handoff when GitHub credentials are absent
+        if: steps.credentials.outputs.available != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SNAPSHOT_PATH="${RUNNER_TEMP}/external-market-snapshot.json"
+
+          if ! git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
+            echo "::error::paper-market-data branch is missing and GitHub Alpaca credentials are not configured"
+            exit 1
+          fi
+
+          git fetch --force --depth=1 origin paper-market-data
+          SNAPSHOT_COMMIT="$(git rev-parse FETCH_HEAD)"
+          git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
+          echo "Auditing external handoff commit ${SNAPSHOT_COMMIT}"
+
+          python apps/api/app/workers/paper_snapshot_freshness.py \
+            --snapshot "${SNAPSHOT_PATH}" \
+            --max-age-seconds "${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}" \
+            --min-fresh-equity-quotes "${PAPER_SNAPSHOT_MIN_FRESH_ETFS}"
 
       - name: Set up Python
         if: steps.credentials.outputs.available == 'true'
@@ -117,6 +140,7 @@ jobs:
             echo '```' >> "${GITHUB_STEP_SUMMARY}"
           else
             echo "- GitHub Alpaca credentials: not configured" >> "${GITHUB_STEP_SUMMARY}"
-            echo "- Action: no snapshot published; existing handoff was not overwritten" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Action: GitHub did not publish a snapshot" >> "${GITHUB_STEP_SUMMARY}"
             echo "- Canonical producer: external Alpaca real-market bridge" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- External handoff audit: required; stale/missing handoff fails this workflow" >> "${GITHUB_STEP_SUMMARY}"
           fi
