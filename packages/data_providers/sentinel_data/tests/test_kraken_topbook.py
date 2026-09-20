@@ -2,13 +2,14 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.providers import MarketQuote
 
 NOW = datetime(2026, 9, 21, 0, 0, tzinfo=UTC)
 
 
-class _FakeContext:
+class _FakeContext(CoinGeckoProvider):
     async def get_quote(self, symbol: str) -> MarketQuote:
         return MarketQuote(
             symbol=symbol,
@@ -65,7 +66,7 @@ class _FakeKrakenProvider(KrakenExecutableCryptoProvider):
 @pytest.mark.asyncio
 async def test_kraken_provider_returns_executable_top_book() -> None:
     provider = _FakeKrakenProvider()
-    provider._context = _FakeContext()  # type: ignore[assignment]
+    provider._context = _FakeContext()
 
     quote = await provider.get_quote("BTC")
 
