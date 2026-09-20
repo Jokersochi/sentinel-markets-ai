@@ -5,7 +5,11 @@ import pytest
 from app.core.config import Settings
 from app.workers.paper_runtime import build_runtime, warm_start_crypto_history
 from sentinel_agents.lab import AssetClass
-from sentinel_agents.runtime import CompositeMarketDataGateway, InMemoryRuntimeStore, MarketObservation
+from sentinel_agents.runtime import (
+    CompositeMarketDataGateway,
+    InMemoryRuntimeStore,
+    MarketObservation,
+)
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sqlalchemy import create_engine, inspect
