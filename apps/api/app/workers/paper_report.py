@@ -27,7 +27,11 @@ _CLOSE_EVENT_TYPES = (
 
 
 def build_paper_report(
-    database_url: str, *, equity_snapshot_path: str | Path | None = None
+    database_url: str,
+    *,
+    equity_snapshot_path: str | Path | None = None,
+    snapshot_commit: str | None = None,
+    snapshot_sync_status: str | None = None,
 ) -> dict[str, Any]:
     ledger = DatabaseLedger(database_url)
     try:
@@ -198,6 +202,8 @@ def build_paper_report(
         latest_run_started_at=latest_run_started_at,
         latest_run_errors=json.loads(str(run["errors_json"])),
         snapshots=snapshots,
+        snapshot_commit=snapshot_commit,
+        snapshot_sync_status=snapshot_sync_status,
     )
 
     strategies: list[dict[str, Any]] = []
@@ -255,9 +261,19 @@ def build_paper_report(
 
 
 def write_paper_report(
-    database_url: str, output: Path, *, equity_snapshot_path: str | Path | None = None
+    database_url: str,
+    output: Path,
+    *,
+    equity_snapshot_path: str | Path | None = None,
+    snapshot_commit: str | None = None,
+    snapshot_sync_status: str | None = None,
 ) -> dict[str, Any]:
-    payload = build_paper_report(database_url, equity_snapshot_path=equity_snapshot_path)
+    payload = build_paper_report(
+        database_url,
+        equity_snapshot_path=equity_snapshot_path,
+        snapshot_commit=snapshot_commit,
+        snapshot_sync_status=snapshot_sync_status,
+    )
     output.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return payload
 
@@ -466,6 +482,8 @@ def _market_data_diagnostics(
     latest_run_started_at: datetime,
     latest_run_errors: dict[str, Any],
     snapshots: Sequence[Any],
+    snapshot_commit: str | None,
+    snapshot_sync_status: str | None,
 ) -> dict[str, Any]:
     expected_symbols = sorted(
         instrument.symbol
@@ -487,6 +505,8 @@ def _market_data_diagnostics(
         "runtime_observation_sources": dict(sorted(latest_sources.items())),
         "runtime_snapshot_errors": snapshot_errors,
         "runtime_read_snapshot": any(source.startswith("alpaca_") for source in latest_sources),
+        "snapshot_commit": snapshot_commit,
+        "snapshot_sync_status": snapshot_sync_status,
     }
     if equity_snapshot_path is None:
         handoff["snapshot_provided_to_runtime"] = False
@@ -687,6 +707,8 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build Sentinel paper-state report")
     parser.add_argument("--database-url", required=True)
     parser.add_argument("--equity-snapshot", type=Path)
+    parser.add_argument("--snapshot-commit")
+    parser.add_argument("--snapshot-sync-status")
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
@@ -697,6 +719,8 @@ def main() -> None:
         args.database_url,
         args.output,
         equity_snapshot_path=args.equity_snapshot,
+        snapshot_commit=args.snapshot_commit,
+        snapshot_sync_status=args.snapshot_sync_status,
     )
     print(json.dumps(payload, indent=2, sort_keys=True))
 
