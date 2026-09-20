@@ -6,6 +6,8 @@ from app.core.config import Settings
 from app.workers.paper_runtime import build_runtime, warm_start_crypto_history
 from sentinel_agents.lab import AssetClass
 from sentinel_agents.runtime import InMemoryRuntimeStore, MarketObservation
+from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
+from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sqlalchemy import create_engine, inspect
 
 NOW = datetime(2026, 8, 15, 5, 30, tzinfo=UTC)
