@@ -208,7 +208,12 @@ def test_paper_report_derives_read_only_cost_x2_and_delay_diagnostics(tmp_path: 
         encoding="utf-8",
     )
 
-    report = build_paper_report(database_url, equity_snapshot_path=snapshot_path)
+    report = build_paper_report(
+        database_url,
+        equity_snapshot_path=snapshot_path,
+        snapshot_commit="abc123",
+        snapshot_sync_status="fresh",
+    )
 
     cost_x2 = report["stress_diagnostics"]["COSTx2"]["by_version"]["v2"]
     assert cost_x2["eligible_closed_trades"] == 1
@@ -220,6 +225,8 @@ def test_paper_report_derives_read_only_cost_x2_and_delay_diagnostics(tmp_path: 
     market_data = report["market_data_diagnostics"]
     assert market_data["status"] == "market_closed"
     assert market_data["runtime_read_snapshot"] is False
+    assert market_data["snapshot_commit"] == "abc123"
+    assert market_data["snapshot_sync_status"] == "fresh"
 
     restored = DatabaseLedger(database_url)
     try:
