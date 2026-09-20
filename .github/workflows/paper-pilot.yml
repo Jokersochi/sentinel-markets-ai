@@ -106,9 +106,10 @@ jobs:
 
           max_attempts=1
           if [[ "${GITHUB_EVENT_NAME}" == "schedule" ]]; then
-            # The external Alpaca bridge runs immediately before the hourly PAPER cycle.
-            # Poll briefly so GitHub does not race the force-updated handoff branch.
-            max_attempts=19
+            # Equity is optional outside its market session. Crypto execution data is
+            # fetched independently from a 24/7 public top book, so never stall the
+            # hourly PAPER cycle for minutes waiting on an ETF handoff.
+            max_attempts=4
           fi
 
           ready=false
@@ -191,6 +192,7 @@ jobs:
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot handoff: ${PAPER_SNAPSHOT_SYNC_STATUS}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- 24/7 crypto execution source: Kraken public top book (read only)" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot commit: ${PAPER_MARKET_DATA_COMMIT:-none}" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Entry freshness target: <= ${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Net-liquidation view: includes estimated exit commission" >> "${GITHUB_STEP_SUMMARY}"
