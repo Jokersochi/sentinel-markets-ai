@@ -185,9 +185,7 @@ def _report_factors(report: ReportOutput) -> list[str]:
     """Project the approved strict report into the existing public API shape."""
 
     neutral_factors = [
-        factor
-        for output in report.agent_outputs
-        for factor in output.neutral_factors
+        factor for output in report.agent_outputs for factor in output.neutral_factors
     ]
     factors = [
         report.summary,
