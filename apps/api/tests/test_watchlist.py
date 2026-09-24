@@ -1,9 +1,27 @@
 """Authenticated watchlist API tests."""
 
 from datetime import timedelta
+from typing import Any
 
+from app.core.analytics import Analytics
 from app.core.security import create_access_token
+from fastapi import FastAPI
 from httpx import AsyncClient
+
+
+class FakePostHogClient:
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    def capture(self, event: str, **kwargs: Any) -> str | None:
+        self.events.append((event, kwargs))
+        return "event-id"
+
+    def capture_exception(self, exception: BaseException | None, **kwargs: Any) -> str | None:
+        return "exception-id"
+
+    def shutdown(self) -> None:
+        return None
 
 
 def auth_headers(subject: str) -> dict[str, str]:
@@ -92,3 +110,27 @@ async def test_watchlist_owner_can_delete_own_item(async_client: AsyncClient) ->
 
     assert deleted.status_code == 204
     assert listing.json()["items"] == []
+
+
+async def test_watchlist_removal_event_requires_existing_row(
+    async_client: AsyncClient,
+    test_app: FastAPI,
+) -> None:
+    client = FakePostHogClient()
+    test_app.state.analytics = Analytics(client=client, environment="test", version="1.2.3")
+    headers = auth_headers("user-alpha")
+
+    first_noop = await async_client.delete("/api/v1/watchlist/BTC", headers=headers)
+    added = await async_client.put("/api/v1/watchlist/BTC", headers=headers)
+    deleted = await async_client.delete("/api/v1/watchlist/BTC", headers=headers)
+    second_noop = await async_client.delete("/api/v1/watchlist/BTC", headers=headers)
+
+    assert first_noop.status_code == 204
+    assert added.status_code == 200
+    assert deleted.status_code == 204
+    assert second_noop.status_code == 204
+
+    removal_events = [
+        event for event, _kwargs in client.events if event == "watchlist_item_removed"
+    ]
+    assert removal_events == ["watchlist_item_removed"]
