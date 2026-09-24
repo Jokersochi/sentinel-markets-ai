@@ -130,5 +130,7 @@ async def test_watchlist_removal_event_requires_existing_row(
     assert deleted.status_code == 204
     assert second_noop.status_code == 204
 
-    removal_events = [event for event, _kwargs in client.events if event == "watchlist_item_removed"]
+    removal_events = [
+        event for event, _kwargs in client.events if event == "watchlist_item_removed"
+    ]
     assert removal_events == ["watchlist_item_removed"]
