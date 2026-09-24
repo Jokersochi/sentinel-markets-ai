@@ -147,6 +147,7 @@ Key groups (see `.env.example` for full list):
 | LLMs | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` |
 | Data | Twelve Data, CoinGecko, Finnhub, FRED, Alpha Vantage keys |
 | Payments | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` (reserved; payment endpoints remain disabled until verified integration) |
+| Analytics | `POSTHOG_ENABLED`, `POSTHOG_PROJECT_API_KEY`, `POSTHOG_HOST` (disabled by default) |
 | Secrets | `VAULT_ADDR`, `VAULT_TOKEN` (optional Vault integration) |
 
 ## Secrets Management
