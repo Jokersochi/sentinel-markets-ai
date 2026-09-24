@@ -3,11 +3,12 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_subject
+from app.core.product_analytics import ProductEvent, capture_product_event
 from app.db.session import get_db
 from app.models.watchlist import WatchlistItem
 from app.schemas.watchlist import WatchlistItemResponse, WatchlistResponse
@@ -72,6 +73,7 @@ async def add_watchlist_item(
     symbol: str,
     owner_subject: OwnerSubject,
     db: DatabaseSession,
+    request: Request,
 ) -> WatchlistItemResponse:
     """Idempotently save a supported asset for the authenticated subject."""
     normalized, asset_type = normalize_watchlist_symbol(symbol)
@@ -92,6 +94,11 @@ async def add_watchlist_item(
     )
     db.add(item)
     await db.flush()
+    capture_product_event(
+        request,
+        ProductEvent.WATCHLIST_ITEM_ADDED,
+        properties={"asset_symbol": normalized, "asset_type": asset_type},
+    )
     return to_response(item)
 
 
@@ -100,6 +107,7 @@ async def delete_watchlist_item(
     symbol: str,
     owner_subject: OwnerSubject,
     db: DatabaseSession,
+    request: Request,
 ) -> Response:
     """Idempotently remove an asset owned by the authenticated subject."""
     normalized, _ = normalize_watchlist_symbol(symbol)
@@ -110,4 +118,9 @@ async def delete_watchlist_item(
         )
     )
     await db.flush()
+    capture_product_event(
+        request,
+        ProductEvent.WATCHLIST_ITEM_REMOVED,
+        properties={"asset_symbol": normalized, "asset_type": ASSET_TYPE_BY_SYMBOL[normalized]},
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
