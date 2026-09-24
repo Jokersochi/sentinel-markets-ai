@@ -1,5 +1,8 @@
 """System health endpoints."""
 
+from collections.abc import Callable
+from typing import Protocol, cast
+
 from fastapi import APIRouter, Request
 from sqlalchemy import text
 
@@ -8,6 +11,14 @@ from app.db.session import async_session
 from app.schemas.health import HealthDetailResponse, HealthResponse
 
 router = APIRouter(tags=["system"])
+
+
+class RedisHealthClient(Protocol):
+    """Small cross-version contract for the async Redis health probe."""
+
+    async def ping(self) -> object: ...
+
+    async def aclose(self) -> None: ...
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -43,7 +54,8 @@ async def health_redis(request: Request) -> HealthDetailResponse:
 
     settings = get_settings()
     try:
-        client = aioredis.from_url(url=settings.redis_url)
+        create_client = cast(Callable[..., RedisHealthClient], aioredis.from_url)
+        client = create_client(url=settings.redis_url)
         await client.ping()
         await client.aclose()
         return HealthDetailResponse(status="ok", detail="redis connection successful")

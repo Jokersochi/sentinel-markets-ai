@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from typing import cast
 from uuid import uuid4
 
 from app.models import AnalysisJob, Asset
@@ -178,7 +179,7 @@ class AnalysisJobHandler:
                 raise AnalysisJobConflict("canonical asset could not be created") from exc
             if not asset.is_enabled:
                 raise UnsupportedAnalysisAsset(symbol) from exc
-            return asset
+            return cast(Asset, asset)
         return candidate
 
     async def _resume_or_replay(
