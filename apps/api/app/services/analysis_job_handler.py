@@ -39,6 +39,10 @@ class UnsupportedAnalysisAsset(ValueError):
     """Raised when the symbol is outside the configured demo fixture universe."""
 
 
+class UnsupportedAnalysisTimeframe(ValueError):
+    """Raised when a fixture timeframe has no matching source data."""
+
+
 @dataclass(frozen=True)
 class AnalysisJobExecution:
     """Persisted terminal state returned by the synchronous handler."""
@@ -69,12 +73,15 @@ class AnalysisJobHandler:
         session: AsyncSession,
         *,
         owner_subject: str,
+        correlation_id: str,
         symbol: str,
         timeframe: str,
         idempotency_key: str,
     ) -> AnalysisJobExecution:
         """Create or replay a demo job, then persist the complete pipeline result."""
         normalized_symbol = symbol.strip().upper()
+        if timeframe != "1d":
+            raise UnsupportedAnalysisTimeframe(timeframe)
         try:
             request = self._market_analysis.build_fixture_input(
                 normalized_symbol,
@@ -108,7 +115,7 @@ class AnalysisJobHandler:
         )
         job = AnalysisJob(
             request_id=str(uuid4()),
-            correlation_id=str(uuid4()),
+            correlation_id=correlation_id,
             idempotency_key=scoped_key,
             owner_subject=owner_subject,
             asset_id=asset.id,

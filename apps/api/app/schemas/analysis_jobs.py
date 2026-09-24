@@ -14,7 +14,7 @@ class AnalysisJobCreateRequest(BaseSchema):
     """Input for creating one synchronous, fixture-only analysis job."""
 
     symbol: str = Field(min_length=1, max_length=32)
-    timeframe: str = Field(default="1d", pattern=r"^(1h|4h|1d|1w)$")
+    timeframe: Literal["1d"] = "1d"
 
     @field_validator("symbol")
     @classmethod

@@ -12,6 +12,7 @@ from app.services.analysis_job_handler import (
     AnalysisJobConflict,
     AnalysisJobHandler,
     UnsupportedAnalysisAsset,
+    UnsupportedAnalysisTimeframe,
 )
 
 router = APIRouter(tags=["analysis-jobs"])
@@ -42,11 +43,18 @@ async def submit_analysis_job(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Idempotency-Key must not be blank",
         )
+    correlation_id = getattr(request.state, "correlation_id", None)
+    if not isinstance(correlation_id, str) or not 1 <= len(correlation_id) <= 64:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="X-Correlation-ID must be between 1 and 64 characters",
+        )
 
     try:
         execution = await AnalysisJobHandler().submit(
             db,
             owner_subject=owner_subject,
+            correlation_id=correlation_id,
             symbol=payload.symbol,
             timeframe=payload.timeframe,
             idempotency_key=idempotency_key,
@@ -55,6 +63,11 @@ async def submit_analysis_job(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Unsupported demo symbol: {exc}",
+        ) from exc
+    except UnsupportedAnalysisTimeframe as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unsupported demo timeframe: {exc}",
         ) from exc
     except AnalysisJobConflict as exc:
         raise HTTPException(

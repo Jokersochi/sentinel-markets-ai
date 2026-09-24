@@ -27,7 +27,10 @@ async def test_analysis_job_endpoint_persists_and_replays_the_same_report(
 ) -> None:
     test_app.state.settings.demo_mode = True
     test_app.dependency_overrides[get_current_subject] = lambda: "user-1"
-    headers = {"Idempotency-Key": "demo-analysis-btc-001"}
+    headers = {
+        "Idempotency-Key": "demo-analysis-btc-001",
+        "X-Correlation-ID": "trace-demo-btc-001",
+    }
     payload = {"symbol": " btc ", "timeframe": "1d"}
 
     first = await async_client.post("/api/v1/analysis/jobs", json=payload, headers=headers)
@@ -36,6 +39,8 @@ async def test_analysis_job_endpoint_persists_and_replays_the_same_report(
     body = first.json()
     assert body["status"] == "completed"
     assert body["mode"] == "demo"
+    assert body["correlation_id"] == "trace-demo-btc-001"
+    assert first.headers["x-correlation-id"] == "trace-demo-btc-001"
     assert body["report"]["asset"] == "BTC"
     assert body["report"]["data_status"] == "fixture"
     assert body["report"]["quality_label"]["data_quality"] == "medium"
@@ -128,12 +133,30 @@ async def test_analysis_job_rejects_symbols_outside_mock_universe(
 
 
 @pytest.mark.asyncio
+async def test_analysis_job_rejects_unavailable_timeframes(
+    async_client: AsyncClient,
+    test_app: FastAPI,
+) -> None:
+    test_app.state.settings.demo_mode = True
+    test_app.dependency_overrides[get_current_subject] = lambda: "user-1"
+
+    response = await async_client.post(
+        "/api/v1/analysis/jobs",
+        json={"symbol": "BTC", "timeframe": "4h"},
+        headers={"Idempotency-Key": "demo-analysis-bad-timeframe"},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_analysis_handler_does_not_commit_the_callers_transaction(
     db_session: AsyncSession,
 ) -> None:
     execution = await AnalysisJobHandler().submit(
         db_session,
         owner_subject="user-1",
+        correlation_id="trace-handler-no-commit",
         symbol="BTC",
         timeframe="1d",
         idempotency_key="handler-no-commit-test",
