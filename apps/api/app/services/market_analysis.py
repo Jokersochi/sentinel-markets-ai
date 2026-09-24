@@ -67,6 +67,19 @@ class MarketAnalysisService:
             disclaimer=ANALYTICS_DISCLAIMER,
         )
 
+    def build_fixture_input(self, symbol: str, *, timeframe: str = "1d") -> MockAnalysisInput:
+        """Build the canonical fixture-only input used by analysis jobs and GET analysis."""
+
+        quote = self._market_data.get_quote(symbol)
+        macro = self._macro.get_snapshot()
+        headlines = self._news.get_headlines()
+        return _fixture_analysis_input(
+            quote=quote,
+            macro=macro,
+            headlines=headlines,
+            timeframe=timeframe,
+        )
+
     def analyze_symbol(self, symbol: str) -> AnalyzeResponse:
         """Build a deterministic demo analysis through the canonical strict pipeline."""
 
@@ -100,6 +113,7 @@ class MarketAnalysisService:
 def _fixture_analysis_input(
     *,
     quote: MarketQuote,
+    timeframe: str = "1d",
     macro: MacroSnapshot,
     headlines: list[NewsItem],
 ) -> MockAnalysisInput:
@@ -108,7 +122,7 @@ def _fixture_analysis_input(
     return MockAnalysisInput(
         asset=quote.symbol,
         asset_type=_ASSET_TYPE_BY_SYMBOL.get(quote.symbol, "unknown"),
-        timeframe="1d",
+        timeframe=timeframe,
         as_of=datetime.now(UTC),
         price_change_pct=quote.change_percent_24h,
         volatility_pct=_fixture_volatility_proxy(quote.change_percent_24h),
