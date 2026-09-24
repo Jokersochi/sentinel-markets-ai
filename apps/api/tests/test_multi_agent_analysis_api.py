@@ -87,6 +87,16 @@ def test_analyze_semantics_repeat_for_identical_fixture_inputs() -> None:
         assert first[field] == second[field]
 
 
+def test_neutral_analysis_preserves_symbol_specific_price_rationale() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/analyze/AAPL")
+
+    assert response.status_code == 200
+    factors = response.json()["factors"]
+    assert any("price_momentum" in factor for factor in factors)
+
+
 def test_analyze_unknown_symbol_still_fails_closed() -> None:
     client = TestClient(create_app(Settings(environment="test")))
 
