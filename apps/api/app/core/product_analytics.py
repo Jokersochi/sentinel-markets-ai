@@ -2,8 +2,6 @@
 
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import object as _object
-
 from fastapi import Request
 
 from app.core.analytics import Analytics
@@ -46,8 +44,8 @@ _SAFE_SCALAR_TYPES = (str, int, float, bool)
 
 def _safe_properties(
     event: ProductEvent,
-    properties: Mapping[str, _object] | None,
-) -> dict[str, _object]:
+    properties: Mapping[str, object] | None,
+) -> dict[str, object]:
     """Allow only documented low-cardinality scalar properties for each event."""
 
     if not properties:
@@ -65,7 +63,7 @@ def capture_product_event(
     request: Request,
     event: ProductEvent,
     *,
-    properties: Mapping[str, _object] | None = None,
+    properties: Mapping[str, object] | None = None,
 ) -> None:
     """Capture a product event without exporting request/user payloads or identifiers."""
 
