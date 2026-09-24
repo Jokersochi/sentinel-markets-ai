@@ -110,7 +110,16 @@ async def delete_watchlist_item(
     request: Request,
 ) -> Response:
     """Idempotently remove an asset owned by the authenticated subject."""
-    normalized, _ = normalize_watchlist_symbol(symbol)
+    normalized, asset_type = normalize_watchlist_symbol(symbol)
+    existing_id = await db.scalar(
+        select(WatchlistItem.id).where(
+            WatchlistItem.owner_subject == owner_subject,
+            WatchlistItem.symbol == normalized,
+        )
+    )
+    if existing_id is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
     await db.execute(
         delete(WatchlistItem).where(
             WatchlistItem.owner_subject == owner_subject,
@@ -121,6 +130,6 @@ async def delete_watchlist_item(
     capture_product_event(
         request,
         ProductEvent.WATCHLIST_ITEM_REMOVED,
-        properties={"asset_symbol": normalized, "asset_type": ASSET_TYPE_BY_SYMBOL[normalized]},
+        properties={"asset_symbol": normalized, "asset_type": asset_type},
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
