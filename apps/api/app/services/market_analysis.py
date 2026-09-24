@@ -184,10 +184,16 @@ def _macro_response(snapshot: MacroSnapshot) -> MacroSnapshotResponse:
 def _report_factors(report: ReportOutput) -> list[str]:
     """Project the approved strict report into the existing public API shape."""
 
+    neutral_factors = [
+        factor
+        for output in report.agent_outputs
+        for factor in output.neutral_factors
+    ]
     factors = [
         report.summary,
         *report.bullish_case,
         *report.bearish_case,
+        *neutral_factors,
         *report.key_risks[:2],
         *report.what_to_watch[:1],
     ]
