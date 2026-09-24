@@ -26,5 +26,7 @@ def test_staging_workflow_syncs_exact_commit_and_keeps_telemetry_opt_in() -> Non
     assert 'git fetch origin develop' in content
     assert 'git reset --hard "$DEPLOY_SHA"' in content
     assert "POSTHOG_ENABLED: ${{ secrets.STAGING_POSTHOG_ENABLED }}" in content
-    assert "POSTHOG_PROJECT_API_KEY: ${{ secrets.STAGING_POSTHOG_PROJECT_API_KEY }}" in content
+    assert (
+        "POSTHOG_PROJECT_API_KEY: ${{ secrets.STAGING_POSTHOG_PROJECT_API_KEY }}" in content
+    )
     assert 'export POSTHOG_ENABLED="${POSTHOG_ENABLED:-false}"' in content
