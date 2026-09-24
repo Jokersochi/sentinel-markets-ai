@@ -89,6 +89,7 @@ jobs:
         uses: appleboy/ssh-action@v1.0.0
         env:
           DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_REF: ${{ github.ref_name }}
           POSTHOG_ENABLED: ${{ secrets.STAGING_POSTHOG_ENABLED }}
           POSTHOG_PROJECT_API_KEY: ${{ secrets.STAGING_POSTHOG_PROJECT_API_KEY }}
           POSTHOG_HOST: ${{ vars.STAGING_POSTHOG_HOST }}
@@ -96,12 +97,12 @@ jobs:
           host: ${{ secrets.STAGING_HOST }}
           username: ${{ secrets.STAGING_USER }}
           key: ${{ secrets.STAGING_SSH_KEY }}
-          envs: DEPLOY_SHA,POSTHOG_ENABLED,POSTHOG_PROJECT_API_KEY,POSTHOG_HOST
+          envs: DEPLOY_SHA,DEPLOY_REF,POSTHOG_ENABLED,POSTHOG_PROJECT_API_KEY,POSTHOG_HOST
           script: |
             set -eu
             cd /opt/sentinel-markets-ai
-            git fetch origin develop
-            git checkout develop
+            git fetch origin "$DEPLOY_REF"
+            git checkout --detach "$DEPLOY_SHA"
             git reset --hard "$DEPLOY_SHA"
 
             export POSTHOG_ENABLED="${POSTHOG_ENABLED:-false}"
