@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from enum import StrEnum
+
 from fastapi import Request
 
 from app.core.analytics import Analytics
@@ -23,7 +24,6 @@ _ALLOWED_PROPERTIES: dict[ProductEvent, frozenset[str]] = {
     ProductEvent.ASSET_ANALYSIS_COMPLETED: frozenset(
         {
             "asset_symbol",
-            "asset_type",
             "mode",
             "stance",
             "risk_band",
@@ -40,6 +40,26 @@ _ALLOWED_PROPERTIES: dict[ProductEvent, frozenset[str]] = {
 }
 
 _SAFE_SCALAR_TYPES = (str, int, float, bool)
+
+
+def confidence_band(value: float) -> str:
+    """Bucket model confidence to avoid high-cardinality telemetry."""
+
+    if value < 0.4:
+        return "low"
+    if value < 0.7:
+        return "medium"
+    return "high"
+
+
+def risk_band(score: int) -> str:
+    """Bucket a 0-100 risk score for aggregate product analytics."""
+
+    if score < 34:
+        return "low"
+    if score < 67:
+        return "medium"
+    return "high"
 
 
 def _safe_properties(
