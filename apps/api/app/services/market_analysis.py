@@ -10,11 +10,26 @@ from app.schemas.market import (
     NewsItemResponse,
     QuoteResponse,
 )
+from sentinel_agents.pipeline import DeterministicMockPipeline, MockAnalysisInput
+from sentinel_agents.schemas import AssetType, EventRisk, ReportOutput
 from sentinel_data.mock import MockMacroProvider, MockMarketDataProvider, MockNewsProvider
 from sentinel_data.providers import MacroSnapshot, MarketQuote, NewsItem
 from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
 DEFAULT_WATCHLIST = ["BTC", "ETH", "SOL", "SPY", "QQQ", "NVDA", "AAPL"]
+
+_ASSET_TYPE_BY_SYMBOL: dict[str, AssetType] = {
+    "BTC": "crypto",
+    "ETH": "crypto",
+    "SOL": "crypto",
+    "SPY": "etf",
+    "QQQ": "etf",
+    "NVDA": "stock",
+    "AAPL": "stock",
+    "XAU/USD": "commodity",
+    "WTI": "commodity",
+    "EUR/USD": "forex",
+}
 
 
 class MarketAnalysisService:
@@ -25,10 +40,12 @@ class MarketAnalysisService:
         market_data: MockMarketDataProvider | None = None,
         news: MockNewsProvider | None = None,
         macro: MockMacroProvider | None = None,
+        pipeline: DeterministicMockPipeline | None = None,
     ) -> None:
         self._market_data = market_data or MockMarketDataProvider()
         self._news = news or MockNewsProvider()
         self._macro = macro or MockMacroProvider()
+        self._pipeline = pipeline or DeterministicMockPipeline()
 
     def build_brief(self) -> BriefResponse:
         """Build a demo daily market brief."""
@@ -51,27 +68,85 @@ class MarketAnalysisService:
         )
 
     def analyze_symbol(self, symbol: str) -> AnalyzeResponse:
-        """Build a deterministic demo analysis for one symbol."""
+        """Build a deterministic demo analysis through the canonical strict pipeline."""
 
         quote = self._market_data.get_quote(symbol)
-        stance = _stance_for_change(quote.change_percent_24h)
-        risk_score = _risk_score_for_symbol(quote.symbol, quote.change_percent_24h)
+        macro = self._macro.get_snapshot()
+        headlines = self._news.get_headlines()
+        result = self._pipeline.run(
+            _fixture_analysis_input(
+                quote=quote,
+                macro=macro,
+                headlines=headlines,
+            )
+        )
+        report = result.report
+        if report is None:
+            raise RuntimeError("Analysis blocked by compliance guard")
 
         return AnalyzeResponse(
             mode="demo",
             freshness=_fixture_freshness(),
             symbol=quote.symbol,
             quote=_quote_response(quote),
-            stance=stance,
-            risk_score=risk_score,
-            confidence=0.62,
-            factors=[
-                f"24h change is {quote.change_percent_24h:.1f}%.",
-                "Macro and liquidity context should be checked before forming a thesis.",
-                "Demo mode uses static data and cannot validate live execution risk.",
-            ],
-            disclaimer=ANALYTICS_DISCLAIMER,
+            stance=report.stance,
+            risk_score=report.risk_score,
+            confidence=report.confidence,
+            factors=_report_factors(report),
+            disclaimer=report.disclaimer,
         )
+
+
+def _fixture_analysis_input(
+    *,
+    quote: MarketQuote,
+    macro: MacroSnapshot,
+    headlines: list[NewsItem],
+) -> MockAnalysisInput:
+    """Adapt existing static providers without inventing live/calibrated evidence."""
+
+    return MockAnalysisInput(
+        asset=quote.symbol,
+        asset_type=_ASSET_TYPE_BY_SYMBOL.get(quote.symbol, "unknown"),
+        timeframe="1d",
+        as_of=datetime.now(UTC),
+        price_change_pct=quote.change_percent_24h,
+        volatility_pct=_fixture_volatility_proxy(quote.change_percent_24h),
+        news_sentiment=_fixture_news_sentiment(headlines),
+        macro_pressure=_fixture_macro_pressure(macro),
+        data_quality="medium",
+        data_status="fixture",
+        event_risk=_fixture_event_risk(macro),
+        historical_sample=0,
+    )
+
+
+def _fixture_volatility_proxy(change_percent_24h: float) -> float:
+    """Use only the static one-day move as a non-live demo volatility proxy."""
+
+    return max(abs(change_percent_24h), 1.0)
+
+
+def _fixture_news_sentiment(_headlines: list[NewsItem]) -> float:
+    """Keep broad fixture headlines neutral until symbol-level relevance exists."""
+
+    return 0.0
+
+
+def _fixture_macro_pressure(_snapshot: MacroSnapshot) -> float:
+    """Avoid claiming a calibrated macro score from three static demo indicators."""
+
+    return 0.0
+
+
+def _fixture_event_risk(snapshot: MacroSnapshot) -> EventRisk:
+    """Use VIX only as a coarse fixture event-risk bucket, not a return forecast."""
+
+    if snapshot.vix >= 30.0:
+        return "high"
+    if snapshot.vix >= 20.0:
+        return "medium"
+    return "low"
 
 
 def _fixture_freshness() -> DataFreshnessResponse:
@@ -106,15 +181,18 @@ def _macro_response(snapshot: MacroSnapshot) -> MacroSnapshotResponse:
     )
 
 
-def _stance_for_change(change_percent_24h: float) -> str:
-    if change_percent_24h >= 1.0:
-        return "constructive"
-    if change_percent_24h <= -1.0:
-        return "cautious"
-    return "neutral"
+def _report_factors(report: ReportOutput) -> list[str]:
+    """Project the approved strict report into the existing public API shape."""
 
-
-def _risk_score_for_symbol(symbol: str, change_percent_24h: float) -> int:
-    base_score = 65 if symbol in {"BTC", "ETH", "SOL"} else 45
-    volatility_adjustment = min(int(abs(change_percent_24h) * 5), 20)
-    return min(base_score + volatility_adjustment, 100)
+    neutral_factors = [
+        factor for output in report.agent_outputs for factor in output.neutral_factors
+    ]
+    factors = [
+        report.summary,
+        *report.bullish_case,
+        *report.bearish_case,
+        *neutral_factors,
+        *report.key_risks[:2],
+        *report.what_to_watch[:1],
+    ]
+    return list(dict.fromkeys(factors))
