@@ -2,9 +2,6 @@
 
 from typing import Any
 
-from fastapi import FastAPI
-from starlette.requests import Request
-
 from app.core.analytics import Analytics
 from app.core.product_analytics import (
     ProductEvent,
@@ -12,6 +9,8 @@ from app.core.product_analytics import (
     confidence_band,
     risk_band,
 )
+from fastapi import FastAPI
+from starlette.requests import Request
 
 
 class FakePostHogClient:
