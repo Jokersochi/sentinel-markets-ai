@@ -4,17 +4,23 @@ import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Link from 'next/link'
 
+interface PriceQuote {
+  price: number
+  change_24h: number
+}
+
+const SYMBOLS = ['BTC', 'ETH', 'SOL', 'AAPL', 'GOOGL'] as const
+
 export default function Dashboard() {
-  const [quotes, setQuotes] = useState<Record<string, any>>({})
+  const [quotes, setQuotes] = useState<Record<string, PriceQuote | null>>({})
   const [loading, setLoading] = useState(true)
-  const symbols = ['BTC', 'ETH', 'SOL', 'AAPL', 'GOOGL']
 
   useEffect(() => {
     const fetchQuotes = async () => {
-      const results: Record<string, any> = {}
-      for (const sym of symbols) {
+      const results: Record<string, PriceQuote | null> = {}
+      for (const sym of SYMBOLS) {
         try {
-          const res = await axios.get(`/api/v1/price/${sym}`)
+          const res = await axios.get<PriceQuote>(`/api/v1/price/${sym}`)
           results[sym] = res.data
         } catch {
           results[sym] = null
@@ -43,7 +49,7 @@ export default function Dashboard() {
         <p>Loading market data...</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '1rem' }}>
-          {symbols.map(sym => (
+          {SYMBOLS.map(sym => (
             <div key={sym} style={{
               background: '#1e293b',
               padding: '1.5rem',

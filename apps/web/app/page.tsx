@@ -4,12 +4,18 @@ import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Link from 'next/link'
 
+interface PriceQuote {
+  symbol: string
+  price: number
+  change_24h: number
+}
+
 export default function Home() {
-  const [price, setPrice] = useState(null)
+  const [price, setPrice] = useState<PriceQuote | null>(null)
   const [symbol, setSymbol] = useState('BTC')
 
   useEffect(() => {
-    axios.get(`/api/v1/price/${symbol}`)
+    axios.get<PriceQuote>(`/api/v1/price/${symbol}`)
       .then(res => setPrice(res.data))
       .catch(() => setPrice(null))
   }, [symbol])

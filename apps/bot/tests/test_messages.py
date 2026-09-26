@@ -5,6 +5,12 @@ from bot.messages import (
     build_api_unavailable_message,
     build_brief_message,
     build_help_message,
+    build_owner_api_auth_message,
+    build_owner_only_message,
+    build_paper_message,
+    build_pilot_message,
+    build_risk_message,
+    build_stats_message,
     build_unknown_symbol_message,
     normalize_symbol,
 )
@@ -13,7 +19,13 @@ from bot.services.api_client import (
     BriefPayload,
     MacroSnapshotPayload,
     NewsItemPayload,
+    PaperAccountPayload,
+    PaperPositionPayload,
+    PaperRiskPayload,
+    PaperStatisticsPayload,
+    PilotPayload,
     QuotePayload,
+    ReconciliationPayload,
 )
 
 
@@ -22,6 +34,10 @@ def test_help_message_includes_commands_and_disclaimer() -> None:
 
     assert "/brief" in message
     assert "/analyze BTC" in message
+    assert "/paper" in message
+    assert "/risk" in message
+    assert "/pilot" in message
+    assert "/stats" in message
     assert "not investment advice" in message
 
 
@@ -187,3 +203,66 @@ def test_handler_router_registered() -> None:
 
     assert router.name == "sentinel-market-commands"
     assert len(router.observers) > 0
+
+
+def test_paper_message_contains_only_verified_balances_and_positions() -> None:
+    message = build_paper_message(
+        PaperAccountPayload(
+            profile="PAPER_AGGRESSIVE_1000",
+            initial_capital_usd=1000,
+            cash_balance_usd=800,
+            equity_usd=990,
+            market_value_usd=190,
+        ),
+        PaperStatisticsPayload(net_pnl_usd=-10),
+        [
+            PaperPositionPayload(
+                symbol="SBER<TEST>",
+                quantity=1,
+                market_value_usd=190,
+                unrealized_pnl_usd=-10,
+            )
+        ],
+    )
+
+    assert "PAPER ONLY" in message
+    assert "$1,000.00" in message
+    assert "-10.00 USD" in message
+    assert "SBER&lt;TEST&gt;" in message
+    assert "реальные деньги".casefold() in message.casefold()
+
+
+def test_risk_message_shows_aggressive_limits_and_block_state() -> None:
+    message = build_risk_message(
+        PaperRiskPayload(
+            daily_loss_usd=100,
+            drawdown_usd=150,
+            daily_stop_active=True,
+            drawdown_kill_switch=True,
+        )
+    )
+
+    assert "$100.00 / $100.00" in message
+    assert "$150.00 / $150.00" in message
+    assert "REDUCE ONLY" in message
+    assert "ОТКЛЮЧЕНЫ" in message
+
+
+def test_pilot_and_stats_messages_do_not_enable_live_trading() -> None:
+    pilot_message = build_pilot_message(
+        PilotPayload(status="ACTIVE", valid_sessions=2, required_sessions=5)
+    )
+    stats_message = build_stats_message(
+        PaperStatisticsPayload(net_pnl_usd=5, closed_trades=1, win_rate=100),
+        ReconciliationPayload(status="OK", discrepancy_usd=0),
+    )
+
+    assert "2 / 5" in pilot_message
+    assert "не включает реальные заявки автоматически" in pilot_message
+    assert "+5.00 USD" in stats_message
+    assert "Reconciliation: <b>OK</b>" in stats_message
+
+
+def test_owner_command_errors_are_explicit() -> None:
+    assert "только владельцу" in build_owner_only_message()
+    assert "OWNER_API_TOKEN" in build_owner_api_auth_message()

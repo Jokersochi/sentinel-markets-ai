@@ -1,16 +1,47 @@
 """Authentication endpoints."""
 
+import hmac
+from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from passlib.context import CryptContext
 
-from app.core.security import decode_token
+from app.core.config import Settings
+from app.core.security import create_access_token, decode_token
+from app.schemas.auth import OwnerLoginRequest, TokenResponse
 
-__all__ = ["router", "get_current_user"]
+__all__ = ["router", "get_current_owner", "get_current_user"]
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
+password_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+@router.post("/auth/login", response_model=TokenResponse)
+async def owner_login(credentials: OwnerLoginRequest, request: Request) -> TokenResponse:
+    """Issue a short-lived owner token when local credentials are configured."""
+    settings = request.app.state.settings
+    if not isinstance(settings, Settings) or not settings.owner_password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Owner login is not configured",
+        )
+    email_matches = hmac.compare_digest(
+        credentials.email.casefold(), settings.owner_email.casefold()
+    )
+    password_matches = password_context.verify(credentials.password, settings.owner_password_hash)
+    if not email_matches or not password_matches:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid owner credentials",
+        )
+    token = create_access_token(
+        {"sub": settings.paper_owner_id, "role": "owner"},
+        expires_delta=timedelta(hours=8),
+    )
+    return TokenResponse(access_token=token)
 
 
 async def get_current_user(
@@ -30,6 +61,25 @@ async def get_current_user(
             detail="Invalid or expired token",
         )
     return payload
+
+
+async def get_current_owner(
+    request: Request,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Allow owner-only paper and operational endpoints."""
+    if user.get("role") != "owner":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner access required",
+        )
+    settings = request.app.state.settings
+    if not isinstance(settings, Settings) or user.get("sub") != settings.paper_owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token does not belong to the configured owner",
+        )
+    return user
 
 
 @router.get("/auth/me")

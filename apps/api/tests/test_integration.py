@@ -201,7 +201,15 @@ def test_cors_headers() -> None:
 
 def test_cors_production_origin() -> None:
     """Test that in non-debug mode, CORS only allows sentinelmarkets.ai."""
-    app = create_app(Settings(environment="production", debug=False))
+    app = create_app(
+        Settings(
+            environment="production",
+            debug=False,
+            secret_key="test-production-secret-that-is-not-used-outside-tests",
+            owner_password_hash="test-only-configured-hash",
+            pilot_internal_token="test-only-worker-token",
+        )
+    )
     client = TestClient(app)
 
     allowed = client.get("/health", headers={"Origin": "https://sentinelmarkets.ai"})

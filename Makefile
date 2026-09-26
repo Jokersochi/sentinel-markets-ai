@@ -13,7 +13,7 @@ format:
 	py -m ruff format --no-cache .
 
 typecheck:
-	py -m mypy apps/api apps/bot packages
+	py -m mypy apps/api apps/bot apps/worker packages
 
 test:
 	py -m pytest -q

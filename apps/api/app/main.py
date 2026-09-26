@@ -1,5 +1,8 @@
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,6 +19,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
 
     resolved_settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if resolved_settings.database_url.startswith("sqlite+"):
+            from app.db.base import Base
+            from app.db.session import engine
+            from app.models import paper as _paper_models  # noqa: F401
+
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+        yield
+
     app = FastAPI(
         title=resolved_settings.name,
         version=resolved_settings.version,
@@ -33,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"url": "https://sentinelmarkets.ai", "description": "Production"},
             {"url": "http://localhost:8000", "description": "Local development"},
         ],
+        lifespan=lifespan,
     )
     app.state.settings = resolved_settings
 

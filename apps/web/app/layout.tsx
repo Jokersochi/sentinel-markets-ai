@@ -4,7 +4,7 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Sentinel Markets AI',
-  description: 'AI-powered market intelligence',
+  description: 'Личный paper-only кабинет рыночной аналитики',
 }
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="ru">
       <body style={{
         margin: 0,
         background: '#0f172a',

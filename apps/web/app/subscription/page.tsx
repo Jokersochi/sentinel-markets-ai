@@ -6,7 +6,7 @@ import axios from 'axios'
 export default function SubscriptionPage() {
   const [plan, setPlan] = useState('basic')
   const [userId, setUserId] = useState('')
-  const [result, setResult] = useState(null)
+  const [result, setResult] = useState<unknown>(null)
   const [error, setError] = useState('')
 
   const handleSubscribe = async () => {
@@ -16,8 +16,11 @@ export default function SubscriptionPage() {
         params: { plan, user_id: userId }
       })
       setResult(response.data)
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Subscription failed')
+    } catch (err: unknown) {
+      const detail = axios.isAxiosError(err) && typeof err.response?.data?.detail === 'string'
+        ? err.response.data.detail
+        : 'Subscription failed'
+      setError(detail)
     }
   }
 
@@ -26,8 +29,11 @@ export default function SubscriptionPage() {
       setError('')
       const response = await axios.get(`/api/v1/subscription/${userId}`)
       setResult(response.data)
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Not found')
+    } catch (err: unknown) {
+      const detail = axios.isAxiosError(err) && typeof err.response?.data?.detail === 'string'
+        ? err.response.data.detail
+        : 'Not found'
+      setError(detail)
     }
   }
 
@@ -92,7 +98,7 @@ export default function SubscriptionPage() {
         </button>
       </div>
 
-      {result && (
+      {result !== null && (
         <div style={{ 
           background: '#1e293b', 
           padding: '1rem', 

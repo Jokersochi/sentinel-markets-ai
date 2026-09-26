@@ -33,7 +33,7 @@ jobs:
         run: uv run ruff check .
 
       - name: Typecheck
-        run: uv run mypy apps/api apps/bot packages
+        run: uv run mypy apps/api apps/bot apps/worker packages
 
       - name: Test
         run: uv run pytest

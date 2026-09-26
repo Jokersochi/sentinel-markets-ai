@@ -40,8 +40,22 @@ services:
       APP_NAME: "Sentinel Markets AI"
       DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
       REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
-      SECRET_KEY: ${SECRET_KEY}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      OWNER_EMAIL: ${OWNER_EMAIL:-owner@localhost}
+      PAPER_OWNER_ID: ${PAPER_OWNER_ID:-owner@localhost}
+      OWNER_PASSWORD_HASH: ${OWNER_PASSWORD_HASH:?set OWNER_PASSWORD_HASH}
+      PILOT_INTERNAL_TOKEN: ${PILOT_INTERNAL_TOKEN:?set PILOT_INTERNAL_TOKEN}
+      TRADING_MODE: paper
+      PAPER_PROFILE: PAPER_AGGRESSIVE_1000
+      PAPER_INITIAL_CAPITAL_USD: "1000"
+      PAPER_DAILY_STOP_USD: "100"
+      PAPER_MAX_DRAWDOWN_USD: "150"
+      PAPER_MAX_POSITION_PERCENT: "20"
+      PAPER_MAX_OPEN_POSITIONS: "3"
+      PAPER_COMMISSION_BPS: "10"
+      PAPER_SLIPPAGE_BPS: "10"
+      PAPER_BACKUP_DIR: /app/backups
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -58,6 +72,8 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    volumes:
+      - paper_backups:/app/backups
     networks:
       - sentinel-network
     deploy:
@@ -74,11 +90,44 @@ services:
       APP_DEBUG: "false"
       DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
       REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
-      SECRET_KEY: ${SECRET_KEY}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
+      API_BASE_URL: http://api:8000
+      OWNER_API_TOKEN: ${OWNER_API_TOKEN:-}
+      TELEGRAM_OWNER_ID: ${TELEGRAM_OWNER_ID:?set TELEGRAM_OWNER_ID}
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - sentinel-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      TRADING_MODE: paper
+      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
+      PILOT_API_BASE_URL: http://api:8000
+      PILOT_INTERNAL_TOKEN: ${PILOT_INTERNAL_TOKEN:?set PILOT_INTERNAL_TOKEN}
+      PILOT_TIMEZONE: Europe/Moscow
+      PILOT_WINDOW_START: "18:30"
+      PILOT_TARGET_TIME: "19:05"
+      PILOT_WINDOW_END: "19:10"
+      PILOT_POLL_INTERVAL_SECONDS: "60"
+      PILOT_HEARTBEAT_TTL_SECONDS: "180"
+    depends_on:
+      api:
+        condition: service_started
       redis:
         condition: service_healthy
     restart: unless-stopped
@@ -95,6 +144,7 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       NODE_ENV: production
+      INTERNAL_API_URL: http://nginx
     restart: unless-stopped
     networks:
       - sentinel-network
@@ -120,6 +170,7 @@ services:
 
 volumes:
   postgres_data:
+  paper_backups:
 
 networks:
   sentinel-network:

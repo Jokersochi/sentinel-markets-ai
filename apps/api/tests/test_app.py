@@ -48,6 +48,16 @@ def test_versioned_healthcheck_returns_service_metadata() -> None:
     assert response.json()["status"] == "ok"
 
 
+def test_readiness_is_explicitly_paper_only() -> None:
+    client = TestClient(create_app(Settings(environment="test")))
+
+    response = client.get("/api/v1/health/ready")
+
+    assert response.status_code in (200, 503)
+    assert response.json()["trading_mode"] == "paper"
+    assert response.json()["real_trading_allowed"] is False
+
+
 def test_not_found_uses_structured_error_shape() -> None:
     client = TestClient(create_app(Settings(environment="test")))
 
@@ -148,7 +158,7 @@ def test_error_response_returns_json_response() -> None:
         code="not_found",
         message="Not Found",
     )
-    body = json.loads(response.body)
+    body = json.loads(bytes(response.body))
     assert "error" in body
     assert body["error"]["code"] == "not_found"
     assert body["error"]["message"] == "Not Found"
