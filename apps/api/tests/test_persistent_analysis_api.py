@@ -1,6 +1,7 @@
 """Authenticated persistent-analysis and Trust Ledger API regressions."""
 
 from datetime import timedelta
+from typing import Any
 
 from app.core.security import create_access_token
 from app.models.analysis import AgentOutputRecord, AnalysisJob, Report
@@ -21,7 +22,7 @@ def auth_headers(subject: str, *, idempotency_key: str | None = None) -> dict[st
     return headers
 
 
-async def count_rows(session: AsyncSession, model: object) -> int:
+async def count_rows(session: AsyncSession, model: Any) -> int:
     value = await session.scalar(select(func.count()).select_from(model))
     return int(value or 0)
 
