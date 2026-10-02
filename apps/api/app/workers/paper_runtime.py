@@ -15,7 +15,6 @@ from typing import Protocol
 
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (
-    DEFAULT_UNIVERSE,
     CompositeMarketDataGateway,
     DatabaseRuntimeStore,
     MarketObservation,
