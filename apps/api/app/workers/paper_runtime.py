@@ -15,14 +15,13 @@ from typing import Protocol
 
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (
-    DEFAULT_UNIVERSE,
     CompositeMarketDataGateway,
     DatabaseRuntimeStore,
     MarketObservation,
     PaperRuntime,
     RuntimeStore,
 )
-from sentinel_agents.runtime.market_data import AsyncQuoteProvider
+from sentinel_agents.runtime.market_data import V29_UNIVERSE, AsyncQuoteProvider
 from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.finnhub import FinnhubProvider
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
@@ -80,15 +79,16 @@ def build_runtime(
     ledger = DatabaseLedger(settings.database_url, create_schema=create_schema)
     store = DatabaseRuntimeStore(settings.database_url, create_schema=create_schema)
 
-    # Keep the frozen v2.8 universe intact even if an equity provider is missing.
-    # Missing ETF quotes must be visible as degraded data instead of silently
-    # changing the experiment to crypto-only. The gateway fails closed per symbol.
-    instruments = DEFAULT_UNIVERSE
+    # Fetch the forward-only v2.9 crypto additions alongside the frozen v2.8 universe.
+    # PaperRuntime scopes v2-v2.8 and existing v3.x decisions back to DEFAULT_UNIVERSE,
+    # so their historical experiment remains unchanged while v2.9 gets more 24/7
+    # opportunities from the expanded crypto set.
+    instruments = V29_UNIVERSE
     if equity_provider is None:
         logger.warning(
             "paper runtime equity provider is not configured; keeping full %s-asset universe "
             "and failing ETF quotes closed",
-            len(DEFAULT_UNIVERSE),
+            len(V29_UNIVERSE),
         )
 
     runtime = PaperRuntime(
@@ -114,7 +114,7 @@ async def warm_start_crypto_history(
     seeded_count = 0
     spread_bps = settings.paper_runtime_crypto_spread_bps
 
-    for instrument in DEFAULT_UNIVERSE:
+    for instrument in V29_UNIVERSE:
         if instrument.asset_class.value != "crypto":
             continue
         existing = store.load_history(instrument.symbol, limit=hours)

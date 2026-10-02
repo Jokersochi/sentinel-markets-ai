@@ -84,4 +84,4 @@ async def test_kraken_provider_returns_executable_top_book() -> None:
 async def test_kraken_provider_rejects_unsupported_symbol() -> None:
     provider = _FakeKrakenProvider()
     with pytest.raises(ValueError, match="Unsupported crypto symbol"):
-        await provider.get_quote("DOGE")
+        await provider.get_quote("SHIB")

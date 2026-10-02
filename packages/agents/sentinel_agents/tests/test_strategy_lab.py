@@ -60,6 +60,7 @@ def test_all_strategy_versions_registered() -> None:
         "v2.6",
         "v2.7",
         "v2.8",
+        "v2.9",
         "v3.0",
         "v3.1",
         "v3.2",
@@ -71,7 +72,19 @@ def test_all_strategy_versions_registered() -> None:
         "v3.8",
         "v3.9",
     }
-    assert all(SPECS[version].group == "main" for version in SPECS if version.startswith("v2"))
+    frozen_main = {
+        "v2",
+        "v2.1",
+        "v2.2",
+        "v2.3",
+        "v2.4",
+        "v2.5",
+        "v2.6",
+        "v2.7",
+        "v2.8",
+    }
+    assert all(SPECS[version].group == "main" for version in frozen_main)
+    assert SPECS["v2.9"].group == "research"
     assert all(SPECS[version].group == "research" for version in SPECS if version.startswith("v3"))
 
 
