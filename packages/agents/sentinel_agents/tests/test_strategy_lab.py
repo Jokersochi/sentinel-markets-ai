@@ -67,6 +67,9 @@ def test_all_strategy_versions_registered() -> None:
         "v3.4",
         "v3.5",
         "v3.6",
+        "v3.7",
+        "v3.8",
+        "v3.9",
     }
     assert all(SPECS[version].group == "main" for version in SPECS if version.startswith("v2"))
     assert all(SPECS[version].group == "research" for version in SPECS if version.startswith("v3"))
