@@ -29,6 +29,13 @@ jobs:
       - name: Check formatting
         run: uv run ruff format --check .
 
+      - name: Show import-order diff
+        shell: bash
+        run: |
+          uv run ruff check --fix apps/api/app/workers/paper_runtime.py
+          git diff -- apps/api/app/workers/paper_runtime.py
+          git checkout -- apps/api/app/workers/paper_runtime.py
+
       - name: Lint
         run: uv run ruff check .
 
