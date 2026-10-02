@@ -1,0 +1,135 @@
+"""Normalized, provenance-preserving market snapshot contract.
+
+This module is provider-neutral. It does not perform network calls and deliberately keeps
+unknown observations as ``None`` instead of manufacturing plausible numeric defaults.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Literal, Protocol
+
+AssetClass = Literal["crypto", "stock", "etf", "forex", "commodity", "unknown"]
+SessionState = Literal["open", "closed", "continuous", "unknown"]
+SnapshotQuality = Literal["high", "medium", "low"]
+
+
+@dataclass(frozen=True, slots=True)
+class MarketSnapshot:
+    """One normalized market observation with explicit provenance and freshness."""
+
+    symbol: str
+    asset_class: AssetClass
+    source: str
+    observed_at: datetime
+    stale_after: datetime
+    session_state: SessionState
+    bid: float
+    ask: float
+    bid_size: float | None = None
+    ask_size: float | None = None
+    last_trade_at: datetime | None = None
+    last_trade_price: float | None = None
+    change_percent_24h: float | None = None
+    day_open: float | None = None
+    day_high: float | None = None
+    day_low: float | None = None
+    day_close: float | None = None
+    day_volume: float | None = None
+    day_vwap: float | None = None
+    quality: SnapshotQuality = "low"
+    quality_issues: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.symbol.strip():
+            raise ValueError("snapshot symbol must not be blank")
+        if not self.source.strip():
+            raise ValueError("snapshot source must not be blank")
+        _require_aware(self.observed_at, field="observed_at")
+        _require_aware(self.stale_after, field="stale_after")
+        if self.stale_after <= self.observed_at:
+            raise ValueError("stale_after must be later than observed_at")
+        if self.bid <= 0 or self.ask <= 0 or self.ask < self.bid:
+            raise ValueError("snapshot bid/ask must be positive and non-crossed")
+        for field, value in (
+            ("bid_size", self.bid_size),
+            ("ask_size", self.ask_size),
+            ("last_trade_price", self.last_trade_price),
+            ("day_open", self.day_open),
+            ("day_high", self.day_high),
+            ("day_low", self.day_low),
+            ("day_close", self.day_close),
+            ("day_volume", self.day_volume),
+            ("day_vwap", self.day_vwap),
+        ):
+            if value is not None and value < 0:
+                raise ValueError(f"{field} must be non-negative when supplied")
+        if self.last_trade_at is not None:
+            _require_aware(self.last_trade_at, field="last_trade_at")
+        if self.day_high is not None and self.day_low is not None and self.day_high < self.day_low:
+            raise ValueError("day_high must not be below day_low")
+
+    @property
+    def midpoint(self) -> float:
+        """Executable top-of-book midpoint."""
+        return (self.bid + self.ask) / 2.0
+
+    @property
+    def spread_bps(self) -> float:
+        """Top-of-book spread in basis points."""
+        return (self.ask - self.bid) / self.midpoint * 10_000.0
+
+    def age_seconds(self, now: datetime) -> float:
+        """Age of the normalized observation relative to an aware timestamp."""
+        return (_as_utc(now) - _as_utc(self.observed_at)).total_seconds()
+
+    def is_stale(self, now: datetime) -> bool:
+        """Return whether the observation has crossed its explicit freshness boundary."""
+        return _as_utc(now) > _as_utc(self.stale_after)
+
+
+class NormalizedMarketSnapshotProvider(Protocol):
+    """Async boundary for current normalized market snapshots."""
+
+    async def get_snapshot(self, symbol: str) -> MarketSnapshot:
+        """Return one validated current snapshot or fail closed."""
+
+
+def structural_quality(
+    *,
+    bid_size: float | None,
+    ask_size: float | None,
+    last_trade_at: datetime | None,
+    change_percent_24h: float | None,
+    daily_bar_complete: bool,
+) -> tuple[SnapshotQuality, tuple[str, ...]]:
+    """Score observation completeness only; this is not forecast/model confidence."""
+
+    issues: list[str] = []
+    if bid_size is None or ask_size is None:
+        issues.append("missing_top_book_size")
+    if last_trade_at is None:
+        issues.append("missing_last_trade_timestamp")
+    if change_percent_24h is None:
+        issues.append("missing_24h_change")
+    if not daily_bar_complete:
+        issues.append("incomplete_daily_bar")
+
+    if not issues:
+        quality: SnapshotQuality = "high"
+    elif len(issues) <= 2:
+        quality = "medium"
+    else:
+        quality = "low"
+    return quality, tuple(issues)
+
+
+def _require_aware(value: datetime, *, field: str) -> None:
+    if value.tzinfo is None:
+        raise ValueError(f"{field} must include timezone")
+
+
+def _as_utc(value: datetime) -> datetime:
+    _require_aware(value, field="timestamp")
+    return value.astimezone(UTC)
