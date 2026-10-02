@@ -17,7 +17,8 @@ from app.schemas.analysis import (
     TrustLedgerResponse,
 )
 from app.services.analysis_persistence import AnalysisPersistenceService
-from app.services.market_analysis import MarketAnalysisService
+from app.services.market_analysis import MarketAnalysisService, asset_type_for_symbol
+from sentinel_agents.pipeline import AUDIT_STAGE_ORDER
 from sentinel_agents.schemas import ReportOutput
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -64,8 +65,8 @@ class AnalysisExecutionService:
                 symbol=normalized_symbol,
             )
 
-        run = self._market_analysis.run_symbol_pipeline(normalized_symbol)
-        result = run.result
+        # Validate identity and reserve the unique key before any provider/model pipeline work.
+        asset_type = asset_type_for_symbol(normalized_symbol)
         now = datetime.now(UTC)
         request_id = uuid4().hex
         job = AnalysisJob(
@@ -74,9 +75,9 @@ class AnalysisExecutionService:
             idempotency_key=stored_key,
             owner_subject=owner_subject,
             asset_id=None,
-            symbol=result.asset,
-            asset_type=result.asset_type,
-            timeframe=result.timeframe,
+            symbol=normalized_symbol,
+            asset_type=asset_type,
+            timeframe="1d",
             status="running",
             mode="demo",
             requested_at=now,
@@ -86,7 +87,8 @@ class AnalysisExecutionService:
         try:
             await session.flush()
         except IntegrityError:
-            # A concurrent request may have inserted the same subject-scoped key first.
+            # PostgreSQL resolves a conflicting unique insert before reporting the violation,
+            # so the winner can be loaded after rolling back this transaction.
             await session.rollback()
             raced = await session.scalar(
                 select(AnalysisJob).where(AnalysisJob.idempotency_key == stored_key)
@@ -100,6 +102,8 @@ class AnalysisExecutionService:
                 symbol=normalized_symbol,
             )
 
+        run = self._market_analysis.run_symbol_pipeline(normalized_symbol)
+        result = run.result
         report_record = await AnalysisPersistenceService.persist_pipeline_result(
             session,
             job_id=job.id,
@@ -215,7 +219,7 @@ class AnalysisHistoryService:
 
 
 class TrustLedgerService:
-    """Expose only safe, integrity-checked analysis audit metadata for one subject."""
+    """Expose only complete, owner-bound, hash-verified analysis audit chains."""
 
     @staticmethod
     async def list_events(
@@ -234,8 +238,43 @@ class TrustLedgerService:
             statement = statement.where(AuditLog.id < before_id)
         statement = statement.order_by(AuditLog.id.desc()).limit(limit)
 
-        records = list((await session.scalars(statement)).all())
-        items = [_trust_event(record) for record in records]
+        page_records = list((await session.scalars(statement)).all())
+        if not page_records:
+            return TrustLedgerResponse(items=[], next_before_id=None)
+
+        job_ids = {_job_id_from_object_id(record.object_id) for record in page_records}
+        jobs = list(
+            (
+                await session.scalars(select(AnalysisJob).where(AnalysisJob.id.in_(job_ids)))
+            ).all()
+        )
+        job_by_id = {job.id: job for job in jobs}
+        if set(job_by_id) != job_ids:
+            raise RuntimeError("Trust Ledger references a missing analysis job")
+
+        all_records = list(
+            (
+                await session.scalars(
+                    select(AuditLog)
+                    .where(
+                        AuditLog.object_type == "analysis_job",
+                        AuditLog.object_id.in_({str(job_id) for job_id in job_ids}),
+                        AuditLog.action.like("analysis.pipeline.%"),
+                    )
+                    .order_by(AuditLog.object_id, AuditLog.id)
+                )
+            ).all()
+        )
+        records_by_job: dict[int, list[AuditLog]] = {job_id: [] for job_id in job_ids}
+        for record in all_records:
+            records_by_job[_job_id_from_object_id(record.object_id)].append(record)
+
+        for job_id, job in job_by_id.items():
+            if job.owner_subject != owner_subject:
+                raise RuntimeError("Trust Ledger ownership verification failed")
+            _verify_job_chain(job, records_by_job[job_id])
+
+        items = [_trust_event(record) for record in page_records]
         next_before_id = items[-1].audit_id if len(items) == limit else None
         return TrustLedgerResponse(items=items, next_before_id=next_before_id)
 
@@ -260,6 +299,45 @@ def _violations(value: str | None) -> list[str]:
     return [item for item in value.split(",") if item]
 
 
+def _job_id_from_object_id(object_id: str) -> int:
+    try:
+        return int(object_id)
+    except ValueError as exc:
+        raise RuntimeError("Trust Ledger analysis object id is invalid") from exc
+
+
+def _verify_job_chain(job: AnalysisJob, records: list[AuditLog]) -> None:
+    if len(records) != len(AUDIT_STAGE_ORDER):
+        raise RuntimeError("Trust Ledger analysis chain is incomplete")
+
+    previous_hash: str | None = None
+    for expected_stage, record in zip(AUDIT_STAGE_ORDER, records, strict=True):
+        payload = record.payload_json
+        stage = payload.get("stage")
+        status = payload.get("status")
+        payload_sha256 = payload.get("payload_sha256")
+        expected_hash = _audit_record_hash(
+            object_id=record.object_id,
+            previous_hash=previous_hash,
+            payload=payload,
+        )
+        if (
+            stage != expected_stage
+            or not isinstance(status, str)
+            or not isinstance(payload_sha256, str)
+            or record.actor_subject != job.owner_subject
+            or record.action != f"analysis.pipeline.{expected_stage}"
+            or record.object_type != "analysis_job"
+            or record.object_id != str(job.id)
+            or record.correlation_id != job.correlation_id
+            or record.previous_hash != previous_hash
+            or record.record_hash != expected_hash
+            or record.created_at < job.requested_at
+        ):
+            raise RuntimeError("Trust Ledger analysis chain verification failed")
+        previous_hash = expected_hash
+
+
 def _trust_event(record: AuditLog) -> TrustLedgerEventResponse:
     payload = record.payload_json
     stage = payload.get("stage")
@@ -272,14 +350,6 @@ def _trust_event(record: AuditLog) -> TrustLedgerEventResponse:
         or record.record_hash is None
     ):
         raise RuntimeError("Trust Ledger record has invalid integrity metadata")
-
-    expected_hash = _audit_record_hash(
-        object_id=record.object_id,
-        previous_hash=record.previous_hash,
-        payload=payload,
-    )
-    if expected_hash != record.record_hash:
-        raise RuntimeError("Trust Ledger record hash verification failed")
 
     return TrustLedgerEventResponse(
         audit_id=record.id,
@@ -300,13 +370,9 @@ def _audit_record_hash(
     previous_hash: str | None,
     payload: dict[str, object],
 ) -> str:
-    try:
-        job_id = int(object_id)
-    except ValueError as exc:
-        raise RuntimeError("Trust Ledger analysis object id is invalid") from exc
     canonical = json.dumps(
         {
-            "job_id": job_id,
+            "job_id": _job_id_from_object_id(object_id),
             "previous_hash": previous_hash,
             "payload": payload,
         },
