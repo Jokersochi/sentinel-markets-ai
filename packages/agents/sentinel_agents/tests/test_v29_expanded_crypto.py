@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from sentinel_agents.lab import Action, AssetClass, MarketFeatures, MarketQuote, Regime
 from sentinel_agents.runtime.market_data import (
@@ -7,7 +8,10 @@ from sentinel_agents.runtime.market_data import (
     V29_CRYPTO_SYMBOLS,
     V29_UNIVERSE,
 )
+from sentinel_agents.runtime.runner import PaperRuntime
 from sentinel_agents.runtime.v29 import V29_MAX_POSITIONS, next_expanded_crypto_decision
+from sentinel_data.coingecko import CoinGeckoProvider
+from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 
 NOW = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
 
@@ -94,3 +98,54 @@ def test_v29_skips_held_symbols_and_respects_position_cap() -> None:
     )
     assert decision.action is Action.HOLD
     assert decision.reason == "expanded_crypto_max_positions"
+
+
+
+def test_v29_provider_maps_cover_every_crypto_instrument() -> None:
+    for instrument in V29_UNIVERSE:
+        if instrument.asset_class is not AssetClass.CRYPTO:
+            continue
+        assert CoinGeckoProvider._coin_id(instrument.provider_symbol)
+        assert KrakenExecutableCryptoProvider._pair(instrument.provider_symbol)
+
+
+def test_existing_strategies_ignore_v29_only_assets() -> None:
+    legacy = MarketFeatures(
+        symbol="SOL/USD",
+        regime=Regime.TREND,
+        score=0.70,
+        trend_score=0.70,
+        atr_pct=0.02,
+        adx=30.0,
+        confirmations=2,
+        absolute_trend_positive=True,
+        feature_flags={"reliable": True},
+    )
+    expanded = MarketFeatures(
+        symbol="LINK/USD",
+        regime=Regime.TREND,
+        score=0.99,
+        trend_score=0.99,
+        atr_pct=0.02,
+        adx=35.0,
+        confirmations=3,
+        absolute_trend_positive=True,
+        feature_flags={"reliable": True},
+    )
+    runtime = PaperRuntime(
+        ledger=cast(Any, None),
+        store=cast(Any, None),
+        gateway=cast(Any, None),
+        instruments=V29_UNIVERSE,
+    )
+    decisions = runtime._decisions(
+        {"SOL/USD": legacy, "LINK/USD": expanded},
+        {"SOL/USD": _quote("SOL/USD"), "LINK/USD": _quote("LINK/USD")},
+        {"SOL/USD": [], "LINK/USD": []},
+        NOW,
+        v28_held_symbols=set(),
+        v29_held_symbols=set(),
+    )
+    assert decisions["v2.1"].symbol == "SOL/USD"
+    assert decisions["v2.2"].symbol == "SOL/USD"
+    assert decisions["v2.9"].symbol == "LINK/USD"
