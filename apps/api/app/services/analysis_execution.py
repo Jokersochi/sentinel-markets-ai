@@ -248,9 +248,7 @@ class TrustLedgerService:
 
         job_ids = {_job_id_from_object_id(record.object_id) for record in page_records}
         jobs = list(
-            (
-                await session.scalars(select(AnalysisJob).where(AnalysisJob.id.in_(job_ids)))
-            ).all()
+            (await session.scalars(select(AnalysisJob).where(AnalysisJob.id.in_(job_ids)))).all()
         )
         job_by_id = {job.id: job for job in jobs}
         if set(job_by_id) != job_ids:
