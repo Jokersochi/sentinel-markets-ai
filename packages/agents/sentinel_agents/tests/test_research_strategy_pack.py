@@ -227,3 +227,84 @@ def test_persistent_cost_trend_rejects_overextended_chase() -> None:
     assert decision.version == "v3.6"
     assert decision.action is Action.HOLD
     assert decision.reason == "persistent_cost_trend_no_edge"
+
+
+def test_activity_trend_opens_cost_covered_crypto_trend() -> None:
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        score=0.75,
+        trend_score=0.75,
+        confirmations=2,
+        atr_pct=0.010,
+        adx=30,
+        absolute_trend_positive=True,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.crypto_activity_trend(
+        {"BTC/USD": feature},
+        {"BTC/USD": _quote("BTC/USD", bid=100.0, ask=100.02)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.7"
+    assert decision.action is Action.OPEN
+    assert decision.symbol == "BTC/USD"
+    assert decision.notional_fraction == 0.18
+    assert decision.risk_fraction == 0.0015
+
+
+def test_activity_reversion_opens_range_dislocation() -> None:
+    feature = MarketFeatures(
+        symbol="ETH/USD",
+        regime=Regime.RANGE,
+        score=-0.40,
+        mean_reversion_score=0.70,
+        z_score=-1.10,
+        confirmations=2,
+        atr_pct=0.008,
+        adx=15,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.crypto_activity_reversion(
+        {"ETH/USD": feature},
+        {"ETH/USD": _quote("ETH/USD", bid=100.0, ask=100.02)},
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.8"
+    assert decision.action is Action.OPEN
+    assert decision.symbol == "ETH/USD"
+    assert decision.side is not None and decision.side.value == "long"
+    assert decision.notional_fraction == 0.15
+
+
+def test_activity_rotation_picks_separated_crypto_direction() -> None:
+    btc = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        trend_score=0.85,
+        relative_strength=0.80,
+        atr_pct=0.010,
+        absolute_trend_positive=True,
+        feature_flags={"reliable": True},
+    )
+    eth = MarketFeatures(
+        symbol="ETH/USD",
+        regime=Regime.TREND,
+        trend_score=0.45,
+        relative_strength=0.55,
+        atr_pct=0.008,
+        absolute_trend_positive=True,
+        feature_flags={"reliable": True},
+    )
+    decision = ResearchStrategyRegistry.crypto_activity_rotation(
+        {"BTC/USD": btc, "ETH/USD": eth},
+        {
+            "BTC/USD": _quote("BTC/USD", bid=100.0, ask=100.02),
+            "ETH/USD": _quote("ETH/USD", bid=50.0, ask=50.01),
+        },
+        commission_rate=0.001,
+    )
+    assert decision.version == "v3.9"
+    assert decision.action is Action.OPEN
+    assert decision.symbol == "BTC/USD"
+    assert decision.notional_fraction == 0.20
