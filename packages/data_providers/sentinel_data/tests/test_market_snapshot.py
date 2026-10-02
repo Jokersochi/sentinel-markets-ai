@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from sentinel_data.market_snapshot import MarketSnapshot, structural_quality
 
 
