@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -16,7 +15,12 @@ from app.schemas.analysis import (
     TrustLedgerEventResponse,
     TrustLedgerResponse,
 )
-from app.services.analysis_persistence import AnalysisPersistenceService
+from app.services.analysis_persistence import (
+    ANALYSIS_AUDIT_HASH_VERSION,
+    AnalysisPersistenceService,
+    analysis_audit_record_hash,
+    legacy_analysis_audit_record_hash,
+)
 from app.services.market_analysis import MarketAnalysisService, asset_type_for_symbol
 from sentinel_agents.pipeline import AUDIT_STAGE_ORDER
 from sentinel_agents.schemas import ReportOutput
@@ -316,11 +320,23 @@ def _verify_job_chain(job: AnalysisJob, records: list[AuditLog]) -> None:
         stage = payload.get("stage")
         status = payload.get("status")
         payload_sha256 = payload.get("payload_sha256")
-        expected_hash = _audit_record_hash(
-            object_id=record.object_id,
-            previous_hash=previous_hash,
-            payload=payload,
-        )
+        if record.note == ANALYSIS_AUDIT_HASH_VERSION:
+            expected_hash = analysis_audit_record_hash(
+                actor_subject=record.actor_subject,
+                action=record.action,
+                object_type=record.object_type,
+                object_id=record.object_id,
+                correlation_id=record.correlation_id,
+                created_at=record.created_at,
+                previous_hash=previous_hash,
+                payload=payload,
+            )
+        else:
+            expected_hash = legacy_analysis_audit_record_hash(
+                job_id=job.id,
+                previous_hash=previous_hash,
+                payload=payload,
+            )
         if (
             stage != expected_stage
             or not isinstance(status, str)
@@ -362,21 +378,3 @@ def _trust_event(record: AuditLog) -> TrustLedgerEventResponse:
         previous_hash=record.previous_hash,
         record_hash=record.record_hash,
     )
-
-
-def _audit_record_hash(
-    *,
-    object_id: str,
-    previous_hash: str | None,
-    payload: dict[str, object],
-) -> str:
-    canonical = json.dumps(
-        {
-            "job_id": _job_id_from_object_id(object_id),
-            "previous_hash": previous_hash,
-            "payload": payload,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode()
-    return hashlib.sha256(canonical).hexdigest()
