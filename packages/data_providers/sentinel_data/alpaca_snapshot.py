@@ -180,7 +180,8 @@ def _validated_quote(
             "day_volume": _nested_non_negative_number(daily_bar, "v"),
             "day_vwap": _nested_positive_number(daily_bar, "vw"),
             "previous_close": _nested_positive_number(previous_daily_bar, "c"),
-            "asset_class": "stock",
+            # The stock-data endpoint also serves ETFs; do not infer asset taxonomy here.
+            "asset_class": "unknown",
         },
         "",
     )
