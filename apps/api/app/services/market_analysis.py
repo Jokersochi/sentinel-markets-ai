@@ -17,7 +17,12 @@ from sentinel_agents.pipeline import (
     PipelineResult,
 )
 from sentinel_agents.schemas import AssetType, EventRisk, ReportOutput
-from sentinel_data.mock import MockMacroProvider, MockMarketDataProvider, MockNewsProvider
+from sentinel_data.mock import (
+    MockMacroProvider,
+    MockMarketDataProvider,
+    MockNewsProvider,
+    UnknownSymbolError,
+)
 from sentinel_data.providers import MacroSnapshot, MarketQuote, NewsItem
 from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
@@ -35,6 +40,16 @@ _ASSET_TYPE_BY_SYMBOL: dict[str, AssetType] = {
     "WTI": "commodity",
     "EUR/USD": "forex",
 }
+
+
+def asset_type_for_symbol(symbol: str) -> AssetType:
+    """Return the canonical MVP asset type without running market/provider analysis."""
+
+    normalized_symbol = symbol.strip().upper()
+    try:
+        return _ASSET_TYPE_BY_SYMBOL[normalized_symbol]
+    except KeyError as exc:
+        raise UnknownSymbolError(normalized_symbol) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +141,7 @@ def _fixture_analysis_input(
 
     return MockAnalysisInput(
         asset=quote.symbol,
-        asset_type=_ASSET_TYPE_BY_SYMBOL.get(quote.symbol, "unknown"),
+        asset_type=asset_type_for_symbol(quote.symbol),
         timeframe="1d",
         as_of=datetime.now(UTC),
         price_change_pct=quote.change_percent_24h,
