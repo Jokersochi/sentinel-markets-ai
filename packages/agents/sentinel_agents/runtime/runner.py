@@ -369,7 +369,8 @@ class PaperRuntime:
 
     @staticmethod
     def _feature_values_for_version(
-        version: str, features: dict[str, MarketFeatures]
+        version: str,
+        features: dict[str, MarketFeatures],
     ) -> list[MarketFeatures]:
         if version == "v2.9":
             return [
