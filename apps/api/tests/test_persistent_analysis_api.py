@@ -3,9 +3,11 @@
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from app.core.security import create_access_token
 from app.models.analysis import AgentOutputRecord, AnalysisJob, Report
 from app.models.audit_log import AuditLog
+from app.services.analysis_execution import TrustLedgerService
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,6 +79,18 @@ async def test_persistent_analysis_is_idempotent_and_persists_full_pipeline(
     assert len(job.idempotency_key) == 64
 
 
+async def test_persistent_analysis_accepts_slash_containing_symbols(
+    async_client: AsyncClient,
+) -> None:
+    response = await async_client.post(
+        "/api/v1/analysis/XAU/USD",
+        headers=auth_headers("user-alpha", idempotency_key="slash-symbol-key"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["report"]["asset"] == "XAU/USD"
+
+
 async def test_reusing_idempotency_key_for_different_symbol_conflicts(
     async_client: AsyncClient,
 ) -> None:
@@ -87,7 +101,7 @@ async def test_reusing_idempotency_key_for_different_symbol_conflicts(
 
     assert first.status_code == 200
     assert conflict.status_code == 409
-    assert "different analysis request" in conflict.json()["detail"]
+    assert "different analysis request" in conflict.json()["error"]["message"]
 
 
 async def test_same_client_idempotency_key_is_isolated_by_subject(
@@ -173,6 +187,50 @@ async def test_trust_ledger_is_subject_scoped_and_preserves_hash_chain(
     for newer, older in zip(items[:-1], items[1:], strict=True):
         assert newer["previous_hash"] == older["record_hash"]
     assert items[-1]["previous_hash"] is None
+
+
+async def test_trust_ledger_rejects_reassigned_owner_metadata(
+    async_client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    await async_client.post(
+        "/api/v1/analysis/BTC",
+        headers=auth_headers("user-alpha", idempotency_key="owner-tamper-key"),
+    )
+    event = await db_session.scalar(select(AuditLog).order_by(AuditLog.id))
+    assert event is not None
+    event.actor_subject = "user-beta"
+    await db_session.flush()
+
+    with pytest.raises(RuntimeError, match="ownership verification failed"):
+        await TrustLedgerService.list_events(
+            db_session,
+            owner_subject="user-beta",
+            limit=50,
+            before_id=None,
+        )
+
+
+async def test_trust_ledger_rejects_deleted_middle_event(
+    async_client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    await async_client.post(
+        "/api/v1/analysis/BTC",
+        headers=auth_headers("user-alpha", idempotency_key="chain-gap-key"),
+    )
+    events = list((await db_session.scalars(select(AuditLog).order_by(AuditLog.id))).all())
+    assert len(events) == 4
+    await db_session.delete(events[1])
+    await db_session.flush()
+
+    with pytest.raises(RuntimeError, match="chain is incomplete"):
+        await TrustLedgerService.list_events(
+            db_session,
+            owner_subject="user-alpha",
+            limit=50,
+            before_id=None,
+        )
 
 
 async def test_unknown_symbol_creates_no_analysis_records(
