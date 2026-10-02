@@ -313,6 +313,177 @@ class ResearchStrategyRegistry:
         )
 
 
+    @staticmethod
+    def crypto_activity_trend(
+        features: Mapping[str, MarketFeatures],
+        quotes: Mapping[str, MarketQuote],
+        *,
+        commission_rate: float,
+    ) -> StrategyDecision:
+        """Higher-activity crypto trend challenger with explicit cost coverage."""
+        candidates: list[tuple[float, float, MarketFeatures, Side]] = []
+        for symbol, feature in features.items():
+            quote = quotes.get(symbol)
+            if quote is None or quote.asset_class.value != "crypto" or feature.atr_pct is None:
+                continue
+            if not feature.feature_flags.get("reliable", True):
+                continue
+            if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+                continue
+            if feature.adx is not None and feature.adx < 18:
+                continue
+            if feature.confirmations < 1:
+                continue
+
+            magnitude = abs(feature.trend_score)
+            if magnitude < 0.45:
+                continue
+            side = Side.LONG if feature.trend_score > 0 else Side.SHORT
+            if side is Side.LONG and not feature.absolute_trend_positive:
+                continue
+            if side is Side.SHORT and not feature.absolute_trend_negative:
+                continue
+
+            expected_move_pct = feature.atr_pct * max(0.75, min(1.25, magnitude + 0.25))
+            round_trip_cost_pct = quote.spread_pct + 2.0 * commission_rate
+            if round_trip_cost_pct <= 0:
+                continue
+            cost_multiple = expected_move_pct / round_trip_cost_pct
+            if cost_multiple < 1.35:
+                continue
+
+            ranking_score = magnitude * min(cost_multiple / 3.0, 1.0)
+            candidates.append((ranking_score, cost_multiple, feature, side))
+
+        if not candidates:
+            return StrategyDecision("v3.7", Action.HOLD, reason="activity_trend_no_edge")
+
+        ranking_score, cost_multiple, feature, side = max(candidates, key=lambda item: item[0])
+        return StrategyDecision(
+            "v3.7",
+            Action.OPEN,
+            feature.symbol,
+            side,
+            min(ranking_score, 1.0),
+            f"activity_trend_{cost_multiple:.2f}x",
+            max((feature.atr_pct or 0.01) * 1.4, 0.0025),
+            0.0015,
+            0.18,
+        )
+
+    @staticmethod
+    def crypto_activity_reversion(
+        features: Mapping[str, MarketFeatures],
+        quotes: Mapping[str, MarketQuote],
+        *,
+        commission_rate: float,
+    ) -> StrategyDecision:
+        """Short-horizon crypto reversion challenger for range/mixed regimes."""
+        candidates: list[tuple[float, float, MarketFeatures, Side]] = []
+        for symbol, feature in features.items():
+            quote = quotes.get(symbol)
+            if quote is None or quote.asset_class.value != "crypto" or feature.atr_pct is None:
+                continue
+            if not feature.feature_flags.get("reliable", True):
+                continue
+            if feature.regime not in {Regime.RANGE, Regime.MIXED}:
+                continue
+            if feature.adx is not None and feature.adx > 30:
+                continue
+            if feature.z_score is None or abs(feature.z_score) < 0.65:
+                continue
+
+            magnitude = abs(feature.mean_reversion_score)
+            if magnitude < 0.35:
+                continue
+            side = Side.LONG if feature.z_score < 0 else Side.SHORT
+            expected_move_pct = feature.atr_pct * max(0.70, min(1.15, magnitude + 0.20))
+            round_trip_cost_pct = quote.spread_pct + 2.0 * commission_rate
+            if round_trip_cost_pct <= 0:
+                continue
+            cost_multiple = expected_move_pct / round_trip_cost_pct
+            if cost_multiple < 1.25:
+                continue
+
+            ranking_score = magnitude * min(cost_multiple / 2.5, 1.0)
+            candidates.append((ranking_score, cost_multiple, feature, side))
+
+        if not candidates:
+            return StrategyDecision("v3.8", Action.HOLD, reason="activity_reversion_no_edge")
+
+        ranking_score, cost_multiple, feature, side = max(candidates, key=lambda item: item[0])
+        return StrategyDecision(
+            "v3.8",
+            Action.OPEN,
+            feature.symbol,
+            side,
+            min(ranking_score, 1.0),
+            f"activity_reversion_{cost_multiple:.2f}x",
+            max((feature.atr_pct or 0.01) * 1.25, 0.0025),
+            0.0012,
+            0.15,
+        )
+
+    @staticmethod
+    def crypto_activity_rotation(
+        features: Mapping[str, MarketFeatures],
+        quotes: Mapping[str, MarketQuote],
+        *,
+        commission_rate: float,
+    ) -> StrategyDecision:
+        """Directional crypto rotation challenger across BTC/ETH/SOL."""
+        candidates: list[tuple[float, float, MarketFeatures, Side]] = []
+        for symbol, feature in features.items():
+            quote = quotes.get(symbol)
+            if quote is None or quote.asset_class.value != "crypto" or feature.atr_pct is None:
+                continue
+            if not feature.feature_flags.get("reliable", True) or feature.regime is Regime.STRESS:
+                continue
+
+            magnitude = abs(feature.trend_score)
+            if magnitude < 0.35:
+                continue
+            side = Side.LONG if feature.trend_score > 0 else Side.SHORT
+            relative_edge = (
+                feature.relative_strength if side is Side.LONG else 1.0 - feature.relative_strength
+            )
+            if relative_edge < 0.48:
+                continue
+
+            expected_move_pct = feature.atr_pct * max(0.70, min(1.20, magnitude + 0.20))
+            round_trip_cost_pct = quote.spread_pct + 2.0 * commission_rate
+            if round_trip_cost_pct <= 0:
+                continue
+            cost_multiple = expected_move_pct / round_trip_cost_pct
+            if cost_multiple < 1.25:
+                continue
+
+            ranking_score = (
+                0.70 * magnitude + 0.30 * relative_edge
+            ) * min(cost_multiple / 2.5, 1.0)
+            candidates.append((ranking_score, cost_multiple, feature, side))
+
+        if not candidates:
+            return StrategyDecision("v3.9", Action.HOLD, reason="activity_rotation_no_edge")
+
+        ordered = sorted(candidates, key=lambda item: item[0], reverse=True)
+        ranking_score, cost_multiple, feature, side = ordered[0]
+        if len(ordered) > 1 and ranking_score - ordered[1][0] < 0.02:
+            return StrategyDecision("v3.9", Action.HOLD, reason="activity_rotation_not_separated")
+
+        return StrategyDecision(
+            "v3.9",
+            Action.OPEN,
+            feature.symbol,
+            side,
+            min(ranking_score, 1.0),
+            f"activity_rotation_{cost_multiple:.2f}x",
+            max((feature.atr_pct or 0.01) * 1.5, 0.0025),
+            0.0015,
+            0.20,
+        )
+
+
 def _expected_move_proxy_pct(feature: MarketFeatures) -> float:
     if feature.atr_pct is None:
         return 0.0
