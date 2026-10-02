@@ -112,6 +112,24 @@ SPECS: dict[str, StrategySpec] = {
         RiskLimits(0.0015, 0.0020, 0.015, 0.015, 0.003, 0.008, 0.025, 0.035),
         "research",
     ),
+    "v3.7": StrategySpec(
+        "v3.7",
+        "crypto_activity_trend",
+        RiskLimits(0.0015, 0.0020, 0.18, 0.24, 0.005, 0.010, 0.030, 0.040),
+        "research",
+    ),
+    "v3.8": StrategySpec(
+        "v3.8",
+        "crypto_activity_reversion",
+        RiskLimits(0.0012, 0.0018, 0.15, 0.20, 0.004, 0.009, 0.028, 0.040),
+        "research",
+    ),
+    "v3.9": StrategySpec(
+        "v3.9",
+        "crypto_activity_rotation",
+        RiskLimits(0.0015, 0.0020, 0.20, 0.25, 0.005, 0.010, 0.030, 0.040),
+        "research",
+    ),
 }
 
 
