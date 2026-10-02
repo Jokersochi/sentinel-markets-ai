@@ -19,12 +19,13 @@ from sentinel_agents.lab.models import utc_now
 
 from .exits import should_exit_position
 from .features import FeatureBuilder
-from .market_data import MarketDataGateway
+from .market_data import DEFAULT_UNIVERSE, V29_CRYPTO_SYMBOLS, MarketDataGateway
 from .models import MarketObservation, RuntimeInstrument, RuntimeRunSummary
 from .research_strategies import ResearchStrategyRegistry
 from .store import RuntimeStore
 from .trailing import trailing_stop_adjustment
 from .v28 import V28_MAX_POSITIONS, next_global_rotation_decision
+from .v29 import V29_MAX_POSITIONS, next_expanded_crypto_decision
 
 
 @dataclass(slots=True)
@@ -160,10 +161,10 @@ class PaperRuntime:
                     execution_errors[f"{version}:trailing"] = str(exc)
 
         pair_feature = self._pair_feature(features, histories)
-        feature_values = list(features.values())
         for version, account in accounts.items():
             if not account.positions or version in closed_versions or version in blocked_versions:
                 continue
+            version_feature_values = self._feature_values_for_version(version, features)
 
             if version == "v2.6":
                 first_symbol = next(iter(account.positions))
@@ -171,7 +172,7 @@ class PaperRuntime:
                     account=account,
                     symbol=first_symbol,
                     feature=features.get(first_symbol),
-                    all_features=feature_values,
+                    all_features=version_feature_values,
                     now=started_at,
                     pair_feature=pair_feature,
                 )
@@ -202,7 +203,7 @@ class PaperRuntime:
                     account=account,
                     symbol=symbol,
                     feature=features.get(symbol),
-                    all_features=feature_values,
+                    all_features=version_feature_values,
                     now=started_at,
                     pair_feature=pair_feature,
                 )
@@ -231,7 +232,7 @@ class PaperRuntime:
                 else:
                     closed_versions.add(version)
                     lifecycle_reasons[version] = exit_decision.reason
-                if version != "v2.8":
+                if version not in {"v2.8", "v2.9"}:
                     break
 
         eligible_quotes = self._eligible_quotes(engine, batch.quotes, started_at)
@@ -244,17 +245,21 @@ class PaperRuntime:
             histories,
             started_at,
             v28_held_symbols=set(accounts["v2.8"].positions),
+            v29_held_symbols=set(accounts["v2.9"].positions),
             commission_rate=engine.broker.commission_rate,
         )
 
         for version, decision in decisions.items():
             account = accounts[version]
-            blocks_additional_position = bool(account.positions) and version != "v2.8"
+            multi_position_versions = {"v2.8", "v2.9"}
+            blocks_additional_position = bool(account.positions) and version not in multi_position_versions
             v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
+            v29_at_capacity = version == "v2.9" and len(account.positions) >= V29_MAX_POSITIONS
             if (
                 decision.action is not Action.OPEN
                 or blocks_additional_position
                 or v28_at_capacity
+                or v29_at_capacity
                 or version in closed_versions
                 or version in blocked_versions
             ):
@@ -360,6 +365,17 @@ class PaperRuntime:
                 eligible[symbol] = quote
         return eligible
 
+    @staticmethod
+    def _feature_values_for_version(
+        version: str, features: dict[str, MarketFeatures]
+    ) -> list[MarketFeatures]:
+        if version == "v2.9":
+            return [
+                feature for symbol, feature in features.items() if symbol in V29_CRYPTO_SYMBOLS
+            ]
+        legacy_symbols = {instrument.symbol for instrument in DEFAULT_UNIVERSE}
+        return [feature for symbol, feature in features.items() if symbol in legacy_symbols]
+
     def _pair_feature(
         self,
         features: dict[str, MarketFeatures],
@@ -383,12 +399,26 @@ class PaperRuntime:
         now: datetime,
         *,
         v28_held_symbols: set[str] | None = None,
+        v29_held_symbols: set[str] | None = None,
         commission_rate: float = 0.001,
     ) -> dict[str, StrategyDecision]:
-        values = list(features.values())
+        legacy_symbols = {instrument.symbol for instrument in DEFAULT_UNIVERSE}
+        legacy_features = {
+            symbol: feature for symbol, feature in features.items() if symbol in legacy_symbols
+        }
+        legacy_quotes = {
+            symbol: quote for symbol, quote in quotes.items() if symbol in legacy_symbols
+        }
+        values = list(legacy_features.values())
+        v29_features = [
+            feature for symbol, feature in features.items() if symbol in V29_CRYPTO_SYMBOLS
+        ]
+        v29_quotes = {
+            symbol: quote for symbol, quote in quotes.items() if symbol in V29_CRYPTO_SYMBOLS
+        }
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
-        eth = features.get("ETH/USD")
-        pair_first = self._pair_feature(features, histories)
+        eth = legacy_features.get("ETH/USD")
+        pair_first = self._pair_feature(legacy_features, histories)
         decisions = {
             "v2": StrategyRegistry.control(_best(control, "score")),
             "v2.1": StrategyRegistry.balanced(_best(values, "score")),
@@ -403,35 +433,41 @@ class PaperRuntime:
             ),
             "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=quotes),
             "v2.8": next_global_rotation_decision(values, held_symbols=v28_held_symbols or set()),
+            "v2.9": next_expanded_crypto_decision(
+                v29_features,
+                v29_quotes,
+                held_symbols=v29_held_symbols or set(),
+                commission_rate=commission_rate,
+            ),
             "v3.0": ResearchStrategyRegistry.quantconnect_momentum(values),
-            "v3.1": ResearchStrategyRegistry.freqtrade_ema_trend(features, histories),
-            "v3.2": ResearchStrategyRegistry.jesse_rsi2(features, histories),
-            "v3.3": ResearchStrategyRegistry.nautilus_ema_atr(features, histories),
-            "v3.4": ResearchStrategyRegistry.hummingbot_market_making_scout(quotes),
+            "v3.1": ResearchStrategyRegistry.freqtrade_ema_trend(legacy_features, histories),
+            "v3.2": ResearchStrategyRegistry.jesse_rsi2(legacy_features, histories),
+            "v3.3": ResearchStrategyRegistry.nautilus_ema_atr(legacy_features, histories),
+            "v3.4": ResearchStrategyRegistry.hummingbot_market_making_scout(legacy_quotes),
             "v3.5": ResearchStrategyRegistry.cost_aware_anti_overtrading(
-                features,
-                quotes,
+                legacy_features,
+                legacy_quotes,
                 commission_rate=commission_rate,
             ),
             "v3.6": ResearchStrategyRegistry.persistent_cost_aware_trend(
-                features,
+                legacy_features,
                 histories,
-                quotes,
+                legacy_quotes,
                 commission_rate=commission_rate,
             ),
             "v3.7": ResearchStrategyRegistry.crypto_activity_trend(
-                features,
-                quotes,
+                legacy_features,
+                legacy_quotes,
                 commission_rate=commission_rate,
             ),
             "v3.8": ResearchStrategyRegistry.crypto_activity_reversion(
-                features,
-                quotes,
+                legacy_features,
+                legacy_quotes,
                 commission_rate=commission_rate,
             ),
             "v3.9": ResearchStrategyRegistry.crypto_activity_rotation(
-                features,
-                quotes,
+                legacy_features,
+                legacy_quotes,
                 commission_rate=commission_rate,
             ),
         }
