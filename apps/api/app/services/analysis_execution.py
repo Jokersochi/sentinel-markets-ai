@@ -7,6 +7,11 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from sentinel_agents.schemas import ReportOutput
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models.analysis import AnalysisJob, Report
 from app.models.audit_log import AuditLog
 from app.schemas.analysis import (
@@ -18,10 +23,6 @@ from app.schemas.analysis import (
 )
 from app.services.analysis_persistence import AnalysisPersistenceService
 from app.services.market_analysis import MarketAnalysisService
-from sentinel_agents.schemas import ReportOutput
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class IdempotencyConflictError(ValueError):
