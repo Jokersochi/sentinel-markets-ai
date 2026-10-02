@@ -312,7 +312,6 @@ class ResearchStrategyRegistry:
             0.015,
         )
 
-
     @staticmethod
     def crypto_activity_trend(
         features: Mapping[str, MarketFeatures],
@@ -458,9 +457,9 @@ class ResearchStrategyRegistry:
             if cost_multiple < 1.25:
                 continue
 
-            ranking_score = (
-                0.70 * magnitude + 0.30 * relative_edge
-            ) * min(cost_multiple / 2.5, 1.0)
+            ranking_score = (0.70 * magnitude + 0.30 * relative_edge) * min(
+                cost_multiple / 2.5, 1.0
+            )
             candidates.append((ranking_score, cost_multiple, feature, side))
 
         if not candidates:
