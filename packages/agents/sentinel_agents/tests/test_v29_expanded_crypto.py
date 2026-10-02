@@ -100,7 +100,6 @@ def test_v29_skips_held_symbols_and_respects_position_cap() -> None:
     assert decision.reason == "expanded_crypto_max_positions"
 
 
-
 def test_v29_provider_maps_cover_every_crypto_instrument() -> None:
     for instrument in V29_UNIVERSE:
         if instrument.asset_class is not AssetClass.CRYPTO:
