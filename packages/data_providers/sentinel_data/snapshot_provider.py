@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
+from .market_snapshot import (
+    AssetClass,
+    MarketSnapshot,
+    SessionState,
+    structural_quality,
+)
 from .providers import MarketQuote
 
 
@@ -28,9 +34,11 @@ class SnapshotEquityProvider:
         self._max_source_spread_pct = max_source_spread_pct
         self._require_market_open = require_market_open
 
-    async def get_quote(self, symbol: str) -> MarketQuote:
+    async def get_snapshot(self, symbol: str) -> MarketSnapshot:
+        """Return a normalized current snapshot without fabricating missing observations."""
         payload = self._load_payload()
-        if self._require_market_open and payload.get("market_open") is not True:
+        market_open = payload.get("market_open") is True
+        if self._require_market_open and not market_open:
             raise RuntimeError("equity snapshot market is not open")
 
         quotes = payload.get("quotes")
@@ -53,7 +61,8 @@ class SnapshotEquityProvider:
             raise ValueError(f"market snapshot spread too wide for {symbol}")
 
         timestamp = _parse_timestamp(item.get("timestamp"), field="timestamp", symbol=symbol)
-        age_seconds = (datetime.now(UTC) - timestamp).total_seconds()
+        now = datetime.now(UTC)
+        age_seconds = (now - timestamp).total_seconds()
         if age_seconds < -60:
             raise ValueError(f"market snapshot timestamp is in the future for {symbol}")
         if age_seconds > self._max_age_seconds:
@@ -64,27 +73,78 @@ class SnapshotEquityProvider:
         last_trade_timestamp = _optional_timestamp(
             item.get("last_trade_timestamp"), field="last_trade_timestamp", symbol=symbol
         )
-
-        change = item.get("change_percent_24h", 0.0)
-        try:
-            change_percent_24h = float(change)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"invalid 24h change for {symbol}") from exc
+        last_trade_price = _optional_positive_float(
+            item.get("last_trade_price"), field="last_trade_price", symbol=symbol
+        )
+        change_percent_24h = _optional_float(
+            item.get("change_percent_24h"), field="change_percent_24h", symbol=symbol
+        )
+        day_open = _optional_positive_float(item.get("day_open"), field="day_open", symbol=symbol)
+        day_high = _optional_positive_float(item.get("day_high"), field="day_high", symbol=symbol)
+        day_low = _optional_positive_float(item.get("day_low"), field="day_low", symbol=symbol)
+        day_close = _optional_positive_float(
+            item.get("day_close"), field="day_close", symbol=symbol
+        )
+        day_volume = _optional_non_negative_float(
+            item.get("day_volume"), field="day_volume", symbol=symbol
+        )
+        day_vwap = _optional_positive_float(item.get("day_vwap"), field="day_vwap", symbol=symbol)
+        daily_bar_complete = all(
+            value is not None for value in (day_open, day_high, day_low, day_close, day_volume)
+        )
+        quality, quality_issues = structural_quality(
+            bid_size=bid_size,
+            ask_size=ask_size,
+            last_trade_at=last_trade_timestamp,
+            change_percent_24h=change_percent_24h,
+            daily_bar_complete=daily_bar_complete,
+        )
 
         source = payload.get("source")
         if not isinstance(source, str) or not source:
             source = "market_snapshot"
-        return MarketQuote(
+        asset_class = _asset_class(item.get("asset_class"))
+        session_state = _session_state(asset_class=asset_class, market_open=market_open)
+        return MarketSnapshot(
             symbol=lookup_symbol,
-            price=midpoint,
+            asset_class=asset_class,
             source=source,
-            change_percent_24h=change_percent_24h,
+            observed_at=timestamp,
+            stale_after=timestamp + timedelta(seconds=self._max_age_seconds),
+            session_state=session_state,
             bid=bid,
             ask=ask,
             bid_size=bid_size,
             ask_size=ask_size,
-            timestamp=timestamp,
-            last_trade_timestamp=last_trade_timestamp,
+            last_trade_at=last_trade_timestamp,
+            last_trade_price=last_trade_price,
+            change_percent_24h=change_percent_24h,
+            day_open=day_open,
+            day_high=day_high,
+            day_low=day_low,
+            day_close=day_close,
+            day_volume=day_volume,
+            day_vwap=day_vwap,
+            quality=quality,
+            quality_issues=quality_issues,
+        )
+
+    async def get_quote(self, symbol: str) -> MarketQuote:
+        """Backward-compatible quote projection for the existing paper runtime."""
+        snapshot = await self.get_snapshot(symbol)
+        if snapshot.change_percent_24h is None:
+            raise ValueError(f"market snapshot missing 24h change for {symbol}")
+        return MarketQuote(
+            symbol=snapshot.symbol,
+            price=snapshot.midpoint,
+            source=snapshot.source,
+            change_percent_24h=snapshot.change_percent_24h,
+            bid=snapshot.bid,
+            ask=snapshot.ask,
+            bid_size=snapshot.bid_size,
+            ask_size=snapshot.ask_size,
+            timestamp=snapshot.observed_at,
+            last_trade_timestamp=snapshot.last_trade_at,
         )
 
     def _load_payload(self) -> dict[str, Any]:
@@ -103,6 +163,18 @@ class SnapshotEquityProvider:
         return payload
 
 
+def _asset_class(value: object) -> AssetClass:
+    if value in {"crypto", "stock", "etf", "forex", "commodity", "unknown"}:
+        return cast(AssetClass, value)
+    return "unknown"
+
+
+def _session_state(*, asset_class: AssetClass, market_open: bool) -> SessionState:
+    if asset_class == "crypto":
+        return "continuous"
+    return "open" if market_open else "closed"
+
+
 def _positive_float(value: object, *, field: str, symbol: str) -> float:
     try:
         number = float(value)  # type: ignore[arg-type]
@@ -117,6 +189,27 @@ def _optional_positive_float(value: object, *, field: str, symbol: str) -> float
     if value is None:
         return None
     return _positive_float(value, field=field, symbol=symbol)
+
+
+def _optional_non_negative_float(value: object, *, field: str, symbol: str) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"invalid {field} for {symbol}") from exc
+    if number < 0:
+        raise ValueError(f"invalid {field} for {symbol}")
+    return number
+
+
+def _optional_float(value: object, *, field: str, symbol: str) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"invalid {field} for {symbol}") from exc
 
 
 def _parse_timestamp(value: object, *, field: str, symbol: str) -> datetime:
