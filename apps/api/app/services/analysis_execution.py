@@ -7,10 +7,6 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.models.analysis import AnalysisJob, Report
 from app.models.audit_log import AuditLog
 from app.schemas.analysis import (
@@ -23,6 +19,9 @@ from app.schemas.analysis import (
 from app.services.analysis_persistence import AnalysisPersistenceService
 from app.services.market_analysis import MarketAnalysisService
 from sentinel_agents.schemas import ReportOutput
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class IdempotencyConflictError(ValueError):
@@ -186,11 +185,10 @@ class AnalysisHistoryService:
             select(Report, AnalysisJob)
             .join(AnalysisJob, AnalysisJob.id == Report.job_id)
             .where(Report.owner_subject == owner_subject)
-            .order_by(Report.id.desc())
-            .limit(limit)
         )
         if before_id is not None:
             statement = statement.where(Report.id < before_id)
+        statement = statement.order_by(Report.id.desc()).limit(limit)
 
         rows = list((await session.execute(statement)).all())
         items = [
@@ -227,18 +225,14 @@ class TrustLedgerService:
         limit: int,
         before_id: int | None,
     ) -> TrustLedgerResponse:
-        statement = (
-            select(AuditLog)
-            .where(
-                AuditLog.actor_subject == owner_subject,
-                AuditLog.object_type == "analysis_job",
-                AuditLog.action.like("analysis.pipeline.%"),
-            )
-            .order_by(AuditLog.id.desc())
-            .limit(limit)
+        statement = select(AuditLog).where(
+            AuditLog.actor_subject == owner_subject,
+            AuditLog.object_type == "analysis_job",
+            AuditLog.action.like("analysis.pipeline.%"),
         )
         if before_id is not None:
             statement = statement.where(AuditLog.id < before_id)
+        statement = statement.order_by(AuditLog.id.desc()).limit(limit)
 
         records = list((await session.scalars(statement)).all())
         items = [_trust_event(record) for record in records]
