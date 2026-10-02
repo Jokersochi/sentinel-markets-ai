@@ -19,6 +19,14 @@ _SYMBOL_MAP = {
     "BTC": "BTC/USD",
     "ETH": "ETH/USD",
     "SOL": "SOL/USD",
+    "LINK": "LINK/USD",
+    "AVAX": "AVAX/USD",
+    "XRP": "XRP/USD",
+    "ADA": "ADA/USD",
+    "DOGE": "DOGE/USD",
+    "LTC": "LTC/USD",
+    "BCH": "BCH/USD",
+    "DOT": "DOT/USD",
 }
 
 
