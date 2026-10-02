@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Self
 
-from app.schemas.base import BaseSchema
 from pydantic import Field, model_validator
 from sentinel_agents.schemas import ReportOutput
+
+from app.schemas.base import BaseSchema
 
 
 class AnalysisRunResponse(BaseSchema):
