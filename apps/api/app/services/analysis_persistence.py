@@ -17,6 +17,8 @@ from sentinel_agents.schemas import AgentOutput, ReportOutput
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+ANALYSIS_AUDIT_HASH_VERSION = "analysis-pipeline-hash-v2"
+
 
 class AnalysisPersistenceService:
     """Persist validated agent/report snapshots without weakening their contracts."""
@@ -231,19 +233,29 @@ class AnalysisPersistenceService:
             job.completed_at = processed_at
             job.error_code = "compliance_blocked"
             job.error_message = blocked_message
-            cls._append_pipeline_audit_events(session, job=job, events=result.audit_events)
+            cls._append_pipeline_audit_events(
+                session,
+                job=job,
+                events=result.audit_events,
+                created_at=processed_at,
+            )
             await session.flush()
             return None
 
         records = [cls._agent_record(job, output) for output in result.report.agent_outputs]
         report = cls._report_record(job, result.report)
         session.add_all([*records, report])
-        cls._append_pipeline_audit_events(session, job=job, events=result.audit_events)
         job.started_at = job.started_at or processed_at
         job.status = "completed"
         job.completed_at = processed_at
         job.error_code = None
         job.error_message = None
+        cls._append_pipeline_audit_events(
+            session,
+            job=job,
+            events=result.audit_events,
+            created_at=processed_at,
+        )
         await session.flush()
         return report
 
@@ -269,11 +281,23 @@ class AnalysisPersistenceService:
         previous_hash: str | None = None
         for record, event in zip(records, events, strict=True):
             payload = event.model_dump(mode="json")
-            expected_hash = _audit_record_hash(
-                job_id=job.id,
-                previous_hash=previous_hash,
-                payload=payload,
-            )
+            if record.note == ANALYSIS_AUDIT_HASH_VERSION:
+                expected_hash = analysis_audit_record_hash(
+                    actor_subject=job.owner_subject,
+                    action=f"analysis.pipeline.{event.stage}",
+                    object_type="analysis_job",
+                    object_id=str(job.id),
+                    correlation_id=job.correlation_id,
+                    created_at=record.created_at,
+                    previous_hash=previous_hash,
+                    payload=payload,
+                )
+            else:
+                expected_hash = legacy_analysis_audit_record_hash(
+                    job_id=job.id,
+                    previous_hash=previous_hash,
+                    payload=payload,
+                )
             if (
                 record.actor_subject != job.owner_subject
                 or record.action != f"analysis.pipeline.{event.stage}"
@@ -294,25 +318,34 @@ class AnalysisPersistenceService:
         *,
         job: AnalysisJob,
         events: list[AuditEvent],
+        created_at: datetime,
     ) -> None:
         previous_hash: str | None = None
         for event in events:
             payload = event.model_dump(mode="json")
-            record_hash = _audit_record_hash(
-                job_id=job.id,
+            action = f"analysis.pipeline.{event.stage}"
+            record_hash = analysis_audit_record_hash(
+                actor_subject=job.owner_subject,
+                action=action,
+                object_type="analysis_job",
+                object_id=str(job.id),
+                correlation_id=job.correlation_id,
+                created_at=created_at,
                 previous_hash=previous_hash,
                 payload=payload,
             )
             AuditLogService.append(
                 session,
                 actor_subject=job.owner_subject,
-                action=f"analysis.pipeline.{event.stage}",
+                action=action,
                 object_type="analysis_job",
                 object_id=str(job.id),
                 correlation_id=job.correlation_id,
                 payload=payload,
                 previous_hash=previous_hash,
                 record_hash=record_hash,
+                note=ANALYSIS_AUDIT_HASH_VERSION,
+                created_at=created_at,
             )
             previous_hash = record_hash
 
@@ -333,6 +366,7 @@ class AuditLogService:
         previous_hash: str | None = None,
         record_hash: str | None = None,
         note: str | None = None,
+        created_at: datetime | None = None,
     ) -> AuditLog:
         event = AuditLog(
             actor_subject=actor_subject,
@@ -344,17 +378,51 @@ class AuditLogService:
             previous_hash=previous_hash,
             record_hash=record_hash,
             note=note,
+            created_at=created_at or datetime.now(UTC),
         )
         session.add(event)
         return event
 
 
-def _audit_record_hash(
+def analysis_audit_record_hash(
+    *,
+    actor_subject: str | None,
+    action: str,
+    object_type: str,
+    object_id: str,
+    correlation_id: str | None,
+    created_at: datetime,
+    previous_hash: str | None,
+    payload: dict[str, object],
+) -> str:
+    """Hash payload plus authorization/display metadata for new analysis audit rows."""
+
+    canonical = json.dumps(
+        {
+            "hash_version": ANALYSIS_AUDIT_HASH_VERSION,
+            "actor_subject": actor_subject,
+            "action": action,
+            "object_type": object_type,
+            "object_id": object_id,
+            "correlation_id": correlation_id,
+            "created_at": _canonical_datetime(created_at),
+            "previous_hash": previous_hash,
+            "payload": payload,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def legacy_analysis_audit_record_hash(
     *,
     job_id: int,
     previous_hash: str | None,
     payload: dict[str, object],
 ) -> str:
+    """Verify pre-v2 analysis audit rows without creating new legacy rows."""
+
     canonical = json.dumps(
         {
             "job_id": job_id,
@@ -365,3 +433,9 @@ def _audit_record_hash(
         separators=(",", ":"),
     ).encode()
     return hashlib.sha256(canonical).hexdigest()
+
+
+def _canonical_datetime(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
