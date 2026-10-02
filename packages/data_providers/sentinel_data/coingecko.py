@@ -14,6 +14,14 @@ _SYMBOL_MAP = {
     "BTC": "bitcoin",
     "ETH": "ethereum",
     "SOL": "solana",
+    "LINK": "chainlink",
+    "AVAX": "avalanche-2",
+    "XRP": "ripple",
+    "ADA": "cardano",
+    "DOGE": "dogecoin",
+    "LTC": "litecoin",
+    "BCH": "bitcoin-cash",
+    "DOT": "polkadot",
 }
 
 
