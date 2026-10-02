@@ -1,11 +1,10 @@
-from datetime import UTC, datetime, timedelta
+import datetime as dt
 
 import pytest
-
 from sentinel_data.market_snapshot import MarketSnapshot, structural_quality
 
 
-NOW = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
+NOW = dt.datetime(2026, 10, 3, 0, 0, tzinfo=dt.UTC)
 
 
 def test_market_snapshot_derives_midpoint_spread_and_freshness() -> None:
@@ -14,7 +13,7 @@ def test_market_snapshot_derives_midpoint_spread_and_freshness() -> None:
         asset_class="etf",
         source="alpaca_iex",
         observed_at=NOW,
-        stale_after=NOW + timedelta(minutes=2),
+        stale_after=NOW + dt.timedelta(minutes=2),
         session_state="open",
         bid=500.0,
         ask=500.1,
@@ -23,9 +22,9 @@ def test_market_snapshot_derives_midpoint_spread_and_freshness() -> None:
 
     assert snapshot.midpoint == pytest.approx(500.05)
     assert snapshot.spread_bps == pytest.approx((0.1 / 500.05) * 10_000)
-    assert snapshot.age_seconds(NOW + timedelta(seconds=30)) == pytest.approx(30.0)
-    assert snapshot.is_stale(NOW + timedelta(minutes=1)) is False
-    assert snapshot.is_stale(NOW + timedelta(minutes=3)) is True
+    assert snapshot.age_seconds(NOW + dt.timedelta(seconds=30)) == pytest.approx(30.0)
+    assert snapshot.is_stale(NOW + dt.timedelta(minutes=1)) is False
+    assert snapshot.is_stale(NOW + dt.timedelta(minutes=3)) is True
 
 
 def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
@@ -35,7 +34,7 @@ def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
             asset_class="etf",
             source="alpaca_iex",
             observed_at=NOW,
-            stale_after=NOW + timedelta(minutes=1),
+            stale_after=NOW + dt.timedelta(minutes=1),
             session_state="open",
             bid=501.0,
             ask=500.0,
@@ -46,8 +45,8 @@ def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
             symbol="SPY",
             asset_class="etf",
             source="alpaca_iex",
-            observed_at=datetime(2026, 10, 3),
-            stale_after=NOW + timedelta(minutes=1),
+            observed_at=dt.datetime(2026, 10, 3),
+            stale_after=NOW + dt.timedelta(minutes=1),
             session_state="open",
             bid=500.0,
             ask=500.1,
