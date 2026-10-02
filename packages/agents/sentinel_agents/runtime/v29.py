@@ -32,9 +32,7 @@ def next_expanded_crypto_decision(
     if len(held_symbols) >= V29_MAX_POSITIONS:
         return StrategyDecision("v2.9", Action.HOLD, reason="expanded_crypto_max_positions")
 
-    candidates: list[
-        tuple[float, float, MarketFeatures, Side, str, float, float, float]
-    ] = []
+    candidates: list[tuple[float, float, MarketFeatures, Side, str, float, float, float]] = []
     for feature in features:
         if feature.symbol not in V29_CRYPTO_SYMBOLS or feature.symbol in held_symbols:
             continue
