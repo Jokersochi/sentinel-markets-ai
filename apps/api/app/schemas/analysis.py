@@ -10,6 +10,14 @@ from sentinel_agents.schemas import ReportOutput
 
 from app.schemas.base import BaseSchema
 
+__all__ = [
+    "AnalysisHistoryItem",
+    "AnalysisHistoryResponse",
+    "AnalysisRunResponse",
+    "TrustLedgerEventResponse",
+    "TrustLedgerResponse",
+]
+
 
 class AnalysisRunResponse(BaseSchema):
     """Result of one idempotent server-side analytical run."""
