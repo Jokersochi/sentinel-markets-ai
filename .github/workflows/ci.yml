@@ -26,6 +26,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --dev --no-install-project
 
+      - name: Show runner format diff
+        shell: bash
+        run: |
+          uv run ruff format packages/agents/sentinel_agents/runtime/runner.py
+          git diff -- packages/agents/sentinel_agents/runtime/runner.py
+          git checkout -- packages/agents/sentinel_agents/runtime/runner.py
+
       - name: Check formatting
         run: uv run ruff format --check .
 
