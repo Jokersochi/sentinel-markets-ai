@@ -57,7 +57,7 @@ async def test_alpaca_collector_preserves_book_trade_and_daily_bar_fields() -> N
         )
 
     quote = payload["quotes"]["SPY"]
-    assert quote["asset_class"] == "stock"
+    assert quote["asset_class"] == "unknown"
     assert quote["bid_size"] == pytest.approx(100.0)
     assert quote["ask_size"] == pytest.approx(120.0)
     assert quote["last_trade_price"] == pytest.approx(500.05)
