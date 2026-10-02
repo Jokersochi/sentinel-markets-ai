@@ -162,3 +162,25 @@ DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
     RuntimeInstrument("EEM", "EEM", AssetClass.ETF),
     RuntimeInstrument("USO", "USO", AssetClass.ETF),
 )
+
+
+# Forward-only v2.9 expanded-crypto experiment. DEFAULT_UNIVERSE above remains
+# immutable so v2-v2.8 can continue to be evaluated on their original 19 assets.
+V29_ADDITIONAL_CRYPTO: tuple[RuntimeInstrument, ...] = (
+    RuntimeInstrument("LINK/USD", "LINK", AssetClass.CRYPTO),
+    RuntimeInstrument("AVAX/USD", "AVAX", AssetClass.CRYPTO),
+    RuntimeInstrument("XRP/USD", "XRP", AssetClass.CRYPTO),
+    RuntimeInstrument("ADA/USD", "ADA", AssetClass.CRYPTO),
+    RuntimeInstrument("DOGE/USD", "DOGE", AssetClass.CRYPTO),
+    RuntimeInstrument("LTC/USD", "LTC", AssetClass.CRYPTO),
+    RuntimeInstrument("BCH/USD", "BCH", AssetClass.CRYPTO),
+    RuntimeInstrument("DOT/USD", "DOT", AssetClass.CRYPTO),
+)
+
+V29_CRYPTO_SYMBOLS = frozenset(
+    instrument.symbol
+    for instrument in (*DEFAULT_UNIVERSE, *V29_ADDITIONAL_CRYPTO)
+    if instrument.asset_class is AssetClass.CRYPTO
+)
+
+V29_UNIVERSE: tuple[RuntimeInstrument, ...] = (*DEFAULT_UNIVERSE, *V29_ADDITIONAL_CRYPTO)
