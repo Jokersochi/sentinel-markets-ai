@@ -13,6 +13,8 @@ import time
 from datetime import UTC, datetime
 from typing import Protocol
 
+from app.core.config import Settings, get_settings
+from app.core.logging import setup_logging
 from sentinel_agents.lab.database_ledger import DatabaseLedger
 from sentinel_agents.runtime import (
     CompositeMarketDataGateway,
@@ -27,9 +29,6 @@ from sentinel_data.finnhub import FinnhubProvider
 from sentinel_data.kraken_topbook import KrakenExecutableCryptoProvider
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 from sentinel_data.stock_provider import TwelveDataProvider
-
-from app.core.config import Settings, get_settings
-from app.core.logging import setup_logging
 
 logger = logging.getLogger(__name__)
 
