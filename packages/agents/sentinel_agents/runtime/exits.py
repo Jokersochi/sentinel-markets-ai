@@ -101,6 +101,27 @@ def should_exit_position(
             return ExitDecision(True, "rotation_time_stop")
         return ExitDecision(False)
 
+    if version == "v2.9":
+        entry_reason = position.entry_reason or ""
+        if "reversion" in entry_reason:
+            if _range_target_reached(position.side, feature.z_score):
+                return ExitDecision(True, "expanded_crypto_mean_reached")
+            if feature.regime not in {Regime.RANGE, Regime.MIXED}:
+                return ExitDecision(True, "expanded_crypto_reversion_regime_lost")
+            if age >= timedelta(hours=6):
+                return ExitDecision(True, "expanded_crypto_reversion_time_stop")
+            return ExitDecision(False)
+
+        if _signal_reversed(position.side, feature.trend_score):
+            return ExitDecision(True, "expanded_crypto_trend_reversal")
+        if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+            return ExitDecision(True, "expanded_crypto_trend_regime_lost")
+        if abs(feature.trend_score) < 0.20 and age >= timedelta(hours=2):
+            return ExitDecision(True, "expanded_crypto_trend_edge_gone")
+        if age >= timedelta(hours=12):
+            return ExitDecision(True, "expanded_crypto_trend_time_stop")
+        return ExitDecision(False)
+
     if version == "v3.0":
         if not feature.absolute_trend_positive or feature.regime in {Regime.STRESS, Regime.MIXED}:
             return ExitDecision(True, "research_momentum_lost")
