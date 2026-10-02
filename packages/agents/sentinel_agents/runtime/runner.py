@@ -373,9 +373,7 @@ class PaperRuntime:
         features: dict[str, MarketFeatures],
     ) -> list[MarketFeatures]:
         if version == "v2.9":
-            return [
-                feature for symbol, feature in features.items() if symbol in V29_CRYPTO_SYMBOLS
-            ]
+            return [feature for symbol, feature in features.items() if symbol in V29_CRYPTO_SYMBOLS]
         legacy_symbols = {instrument.symbol for instrument in DEFAULT_UNIVERSE}
         return [feature for symbol, feature in features.items() if symbol in legacy_symbols]
 
