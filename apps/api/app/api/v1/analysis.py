@@ -28,7 +28,7 @@ HistoryLimit = Annotated[int, Query(ge=1, le=100)]
 BeforeId = Annotated[int | None, Query(gt=0)]
 
 
-@router.post("/{symbol}", response_model=AnalysisRunResponse)
+@router.post("/{symbol:path}", response_model=AnalysisRunResponse)
 async def run_analysis(
     symbol: str,
     request: Request,
