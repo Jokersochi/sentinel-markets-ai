@@ -192,3 +192,62 @@ def test_pair_stop_closes_both_legs_atomically(tmp_path: Path) -> None:
     latest = ledger.latest_record()
     assert latest is not None
     assert latest.event_type == "PAIR_STOP_CLOSE"
+
+
+def test_activity_trend_uses_short_time_stop() -> None:
+    account = _account("v3.7", side=Side.LONG, age_hours=8.0)
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        trend_score=0.60,
+    )
+    decision = should_exit_position(
+        account=account,
+        symbol="BTC/USD",
+        feature=feature,
+        all_features=[feature],
+        now=NOW,
+    )
+    assert decision.close
+    assert decision.reason == "activity_trend_time_stop"
+
+
+def test_activity_reversion_closes_at_mean() -> None:
+    account = _account("v3.8", side=Side.LONG, age_hours=2.0)
+    feature = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.RANGE,
+        z_score=0.05,
+    )
+    decision = should_exit_position(
+        account=account,
+        symbol="BTC/USD",
+        feature=feature,
+        all_features=[feature],
+        now=NOW,
+    )
+    assert decision.close
+    assert decision.reason == "activity_reversion_mean_reached"
+
+
+def test_activity_rotation_closes_when_leader_changes() -> None:
+    account = _account("v3.9", side=Side.LONG, age_hours=2.0)
+    held = MarketFeatures(
+        symbol="BTC/USD",
+        regime=Regime.TREND,
+        trend_score=0.40,
+    )
+    stronger = MarketFeatures(
+        symbol="SOL/USD",
+        regime=Regime.TREND,
+        trend_score=0.70,
+    )
+    decision = should_exit_position(
+        account=account,
+        symbol="BTC/USD",
+        feature=held,
+        all_features=[held, stronger],
+        now=NOW,
+    )
+    assert decision.close
+    assert decision.reason == "activity_rotation_changed"

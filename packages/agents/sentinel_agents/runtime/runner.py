@@ -419,6 +419,21 @@ class PaperRuntime:
                 quotes,
                 commission_rate=commission_rate,
             ),
+            "v3.7": ResearchStrategyRegistry.crypto_activity_trend(
+                features,
+                quotes,
+                commission_rate=commission_rate,
+            ),
+            "v3.8": ResearchStrategyRegistry.crypto_activity_reversion(
+                features,
+                quotes,
+                commission_rate=commission_rate,
+            ),
+            "v3.9": ResearchStrategyRegistry.crypto_activity_rotation(
+                features,
+                quotes,
+                commission_rate=commission_rate,
+            ),
         }
         return decisions
 

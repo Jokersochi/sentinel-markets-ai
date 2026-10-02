@@ -133,6 +133,43 @@ def should_exit_position(
             return ExitDecision(True, "research_rsi2_time_stop")
         return ExitDecision(False)
 
+    if version == "v3.7":
+        if _signal_reversed(position.side, feature.trend_score):
+            return ExitDecision(True, "activity_trend_reversal")
+        if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+            return ExitDecision(True, "activity_trend_regime_lost")
+        if abs(feature.trend_score) < 0.20 and age >= timedelta(hours=2):
+            return ExitDecision(True, "activity_trend_edge_gone")
+        if age >= timedelta(hours=8):
+            return ExitDecision(True, "activity_trend_time_stop")
+        return ExitDecision(False)
+
+    if version == "v3.8":
+        if _range_target_reached(position.side, feature.z_score):
+            return ExitDecision(True, "activity_reversion_mean_reached")
+        if feature.regime not in {Regime.RANGE, Regime.MIXED}:
+            return ExitDecision(True, "activity_reversion_regime_lost")
+        if age >= timedelta(hours=6):
+            return ExitDecision(True, "activity_reversion_time_stop")
+        return ExitDecision(False)
+
+    if version == "v3.9":
+        if _signal_reversed(position.side, feature.trend_score):
+            return ExitDecision(True, "activity_rotation_reversal")
+        crypto_features = [
+            item for item in all_features if item.symbol in {"BTC/USD", "ETH/USD", "SOL/USD"}
+        ]
+        strongest = max(crypto_features, key=lambda item: abs(item.trend_score), default=None)
+        if (
+            strongest is not None
+            and strongest.symbol != symbol
+            and abs(strongest.trend_score) - abs(feature.trend_score) >= 0.08
+        ):
+            return ExitDecision(True, "activity_rotation_changed")
+        if age >= timedelta(hours=8):
+            return ExitDecision(True, "activity_rotation_time_stop")
+        return ExitDecision(False)
+
     # v3.4 is a no-trade readiness scout until a passive maker fill model exists.
     if version == "v3.4":
         return ExitDecision(True, "mm_scout_should_not_hold_positions")

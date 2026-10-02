@@ -57,7 +57,7 @@ def trailing_stop_adjustment(
 
 
 def _eligible(version: str, entry_regime: str | None) -> bool:
-    if version in {"v2.2", "v3.1", "v3.3"}:
+    if version in {"v2.2", "v3.1", "v3.3", "v3.7", "v3.9"}:
         return True
     if version not in {"v2", "v2.1", "v2.5"}:
         return False

@@ -30,13 +30,19 @@ def partition_report(payload: dict[str, Any]) -> dict[str, Any]:
         elif group == "research":
             research.append(item)
 
+    activity_versions = {"v3.7", "v3.8", "v3.9"}
+    activity = [item for item in research if item.get("version") in activity_versions]
+
     payload["strategies"] = [*main, *research]
     payload["main_strategies"] = main
     payload["research_strategies"] = research
+    payload["activity_challengers"] = activity
     payload["leader"] = main[0]["version"] if main else None
     payload["research_leader"] = research[0]["version"] if research else None
+    payload["activity_leader"] = activity[0]["version"] if activity else None
     payload["main_strategy_count"] = len(main)
     payload["research_strategy_count"] = len(research)
+    payload["activity_challenger_count"] = len(activity)
     return payload
 
 
