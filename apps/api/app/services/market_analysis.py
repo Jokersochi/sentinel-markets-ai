@@ -1,5 +1,6 @@
 """Demo market analysis service."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.schemas.market import (
@@ -10,9 +11,18 @@ from app.schemas.market import (
     NewsItemResponse,
     QuoteResponse,
 )
-from sentinel_agents.pipeline import DeterministicMockPipeline, MockAnalysisInput
+from sentinel_agents.pipeline import (
+    DeterministicMockPipeline,
+    MockAnalysisInput,
+    PipelineResult,
+)
 from sentinel_agents.schemas import AssetType, EventRisk, ReportOutput
-from sentinel_data.mock import MockMacroProvider, MockMarketDataProvider, MockNewsProvider
+from sentinel_data.mock import (
+    MockMacroProvider,
+    MockMarketDataProvider,
+    MockNewsProvider,
+    UnknownSymbolError,
+)
 from sentinel_data.providers import MacroSnapshot, MarketQuote, NewsItem
 from sentinel_shared.disclaimers import ANALYTICS_DISCLAIMER
 
@@ -30,6 +40,24 @@ _ASSET_TYPE_BY_SYMBOL: dict[str, AssetType] = {
     "WTI": "commodity",
     "EUR/USD": "forex",
 }
+
+
+def asset_type_for_symbol(symbol: str) -> AssetType:
+    """Return the canonical MVP asset type without running market/provider analysis."""
+
+    normalized_symbol = symbol.strip().upper()
+    try:
+        return _ASSET_TYPE_BY_SYMBOL[normalized_symbol]
+    except KeyError as exc:
+        raise UnknownSymbolError(normalized_symbol) from exc
+
+
+@dataclass(frozen=True, slots=True)
+class MarketAnalysisRun:
+    """One deterministic analysis run with the exact quote used by the pipeline."""
+
+    quote: MarketQuote
+    result: PipelineResult
 
 
 class MarketAnalysisService:
@@ -67,8 +95,8 @@ class MarketAnalysisService:
             disclaimer=ANALYTICS_DISCLAIMER,
         )
 
-    def analyze_symbol(self, symbol: str) -> AnalyzeResponse:
-        """Build a deterministic demo analysis through the canonical strict pipeline."""
+    def run_symbol_pipeline(self, symbol: str) -> MarketAnalysisRun:
+        """Run the strict deterministic pipeline and retain its exact fixture quote."""
 
         quote = self._market_data.get_quote(symbol)
         macro = self._macro.get_snapshot()
@@ -80,15 +108,21 @@ class MarketAnalysisService:
                 headlines=headlines,
             )
         )
-        report = result.report
+        return MarketAnalysisRun(quote=quote, result=result)
+
+    def analyze_symbol(self, symbol: str) -> AnalyzeResponse:
+        """Build a deterministic demo analysis through the canonical strict pipeline."""
+
+        run = self.run_symbol_pipeline(symbol)
+        report = run.result.report
         if report is None:
             raise RuntimeError("Analysis blocked by compliance guard")
 
         return AnalyzeResponse(
             mode="demo",
             freshness=_fixture_freshness(),
-            symbol=quote.symbol,
-            quote=_quote_response(quote),
+            symbol=run.quote.symbol,
+            quote=_quote_response(run.quote),
             stance=report.stance,
             risk_score=report.risk_score,
             confidence=report.confidence,
@@ -107,7 +141,7 @@ def _fixture_analysis_input(
 
     return MockAnalysisInput(
         asset=quote.symbol,
-        asset_type=_ASSET_TYPE_BY_SYMBOL.get(quote.symbol, "unknown"),
+        asset_type=asset_type_for_symbol(quote.symbol),
         timeframe="1d",
         as_of=datetime.now(UTC),
         price_change_pct=quote.change_percent_24h,
