@@ -252,7 +252,9 @@ class PaperRuntime:
         for version, decision in decisions.items():
             account = accounts[version]
             multi_position_versions = {"v2.8", "v2.9"}
-            blocks_additional_position = bool(account.positions) and version not in multi_position_versions
+            blocks_additional_position = (
+                bool(account.positions) and version not in multi_position_versions
+            )
             v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
             v29_at_capacity = version == "v2.9" and len(account.positions) >= V29_MAX_POSITIONS
             if (
@@ -431,7 +433,7 @@ class PaperRuntime:
                 if pair_first is not None and eth is not None
                 else StrategyDecision("v2.6", Action.HOLD, reason="pair_data_unavailable")
             ),
-            "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=quotes),
+            "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=legacy_quotes),
             "v2.8": next_global_rotation_decision(values, held_symbols=v28_held_symbols or set()),
             "v2.9": next_expanded_crypto_decision(
                 v29_features,
