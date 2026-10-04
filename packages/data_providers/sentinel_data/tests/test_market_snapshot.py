@@ -54,11 +54,42 @@ def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
         )
 
 
+def test_market_snapshot_rejects_non_finite_values_and_impossible_ohlc() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        MarketSnapshot(
+            symbol="SPY",
+            asset_class="etf",
+            source="alpaca_iex",
+            observed_at=NOW,
+            stale_after=NOW + dt.timedelta(minutes=1),
+            session_state="open",
+            bid=float("nan"),
+            ask=500.1,
+        )
+
+    with pytest.raises(ValueError, match="day_open must be within"):
+        MarketSnapshot(
+            symbol="SPY",
+            asset_class="etf",
+            source="alpaca_iex",
+            observed_at=NOW,
+            stale_after=NOW + dt.timedelta(minutes=1),
+            session_state="open",
+            bid=500.0,
+            ask=500.1,
+            day_low=495.0,
+            day_high=505.0,
+            day_open=510.0,
+            day_close=500.0,
+        )
+
+
 def test_structural_quality_is_completeness_not_forecast_confidence() -> None:
     high = structural_quality(
         bid_size=100.0,
         ask_size=120.0,
         last_trade_at=NOW,
+        last_trade_price=500.05,
         change_percent_24h=1.2,
         daily_bar_complete=True,
     )
@@ -66,6 +97,7 @@ def test_structural_quality_is_completeness_not_forecast_confidence() -> None:
         bid_size=None,
         ask_size=None,
         last_trade_at=NOW,
+        last_trade_price=500.05,
         change_percent_24h=1.2,
         daily_bar_complete=False,
     )
@@ -73,6 +105,7 @@ def test_structural_quality_is_completeness_not_forecast_confidence() -> None:
         bid_size=None,
         ask_size=None,
         last_trade_at=None,
+        last_trade_price=None,
         change_percent_24h=None,
         daily_bar_complete=False,
     )
@@ -83,6 +116,7 @@ def test_structural_quality_is_completeness_not_forecast_confidence() -> None:
     assert set(low[1]) == {
         "missing_top_book_size",
         "missing_last_trade_timestamp",
+        "missing_last_trade_price",
         "missing_24h_change",
         "incomplete_daily_bar",
     }
