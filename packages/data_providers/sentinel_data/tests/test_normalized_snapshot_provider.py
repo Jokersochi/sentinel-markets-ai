@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 
 
@@ -34,6 +35,7 @@ async def test_snapshot_provider_exposes_rich_normalized_observation(tmp_path: P
                         "day_close": 500.05,
                         "day_volume": 1_000_000.0,
                         "day_vwap": 498.5,
+                        "previous_close": 490.0,
                     }
                 },
             }
@@ -53,6 +55,7 @@ async def test_snapshot_provider_exposes_rich_normalized_observation(tmp_path: P
     assert snapshot.last_trade_price == pytest.approx(500.05)
     assert snapshot.change_percent_24h == pytest.approx(1.25)
     assert snapshot.day_vwap == pytest.approx(498.5)
+    assert snapshot.previous_close == pytest.approx(490.0)
     assert snapshot.quality == "high"
     assert snapshot.quality_issues == ()
 
@@ -88,3 +91,30 @@ async def test_normalized_snapshot_preserves_unknown_change_instead_of_zero(tmp_
     assert "missing_24h_change" in snapshot.quality_issues
     with pytest.raises(ValueError, match="missing 24h change"):
         await provider.get_quote("SPY")
+
+
+@pytest.mark.asyncio
+async def test_normalized_snapshot_rejects_non_finite_numbers(tmp_path: Path) -> None:
+    observed_at = datetime.now(UTC)
+    path = tmp_path / "market_snapshot.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "generated_at": observed_at.isoformat(),
+                "market_open": True,
+                "source": "alpaca_iex",
+                "quotes": {
+                    "SPY": {
+                        "bid": "NaN",
+                        "ask": 500.1,
+                        "timestamp": observed_at.isoformat(),
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="invalid bid"):
+        await SnapshotEquityProvider(path).get_snapshot("SPY")
