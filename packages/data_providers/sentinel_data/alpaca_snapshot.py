@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -144,6 +145,8 @@ def _validated_quote(
         ask = float(latest_quote["ap"])
     except (KeyError, TypeError, ValueError):
         return None, "invalid_bid_or_ask"
+    if not math.isfinite(bid) or not math.isfinite(ask):
+        return None, "invalid_bid_or_ask"
     if bid <= 0 or ask <= 0 or ask < bid:
         return None, "invalid_bid_or_ask"
     midpoint = (bid + ask) / 2.0
@@ -160,31 +163,82 @@ def _validated_quote(
     if age_seconds > max_quote_age_seconds:
         return None, "stale_quote"
 
-    change_percent_24h = _daily_change_percent(raw_snapshot)
+    latest_trade = raw_snapshot.get("latestTrade")
+    daily_bar = raw_snapshot.get("dailyBar")
+    previous_daily_bar = raw_snapshot.get("prevDailyBar")
     return (
         {
             "bid": bid,
             "ask": ask,
+            "bid_size": _positive_number(latest_quote.get("bs")),
+            "ask_size": _positive_number(latest_quote.get("as")),
             "timestamp": timestamp.isoformat(),
-            "change_percent_24h": change_percent_24h,
+            "last_trade_timestamp": _nested_timestamp(latest_trade, "t"),
+            "last_trade_price": _nested_positive_number(latest_trade, "p"),
+            "change_percent_24h": _daily_change_percent(raw_snapshot),
+            "day_open": _nested_positive_number(daily_bar, "o"),
+            "day_high": _nested_positive_number(daily_bar, "h"),
+            "day_low": _nested_positive_number(daily_bar, "l"),
+            "day_close": _nested_positive_number(daily_bar, "c"),
+            "day_volume": _nested_non_negative_number(daily_bar, "v"),
+            "day_vwap": _nested_positive_number(daily_bar, "vw"),
+            "previous_close": _nested_positive_number(previous_daily_bar, "c"),
+            # The stock-data endpoint also serves ETFs; do not infer asset taxonomy here.
+            "asset_class": "unknown",
         },
         "",
     )
 
 
-def _daily_change_percent(raw_snapshot: dict[str, Any]) -> float:
+def _daily_change_percent(raw_snapshot: dict[str, Any]) -> float | None:
     daily_bar = raw_snapshot.get("dailyBar")
     previous_daily_bar = raw_snapshot.get("prevDailyBar")
-    if not isinstance(daily_bar, dict) or not isinstance(previous_daily_bar, dict):
-        return 0.0
-    try:
-        close = float(daily_bar["c"])
-        previous_close = float(previous_daily_bar["c"])
-    except (KeyError, TypeError, ValueError):
-        return 0.0
-    if close <= 0 or previous_close <= 0:
-        return 0.0
+    close = _nested_positive_number(daily_bar, "c")
+    previous_close = _nested_positive_number(previous_daily_bar, "c")
+    if close is None or previous_close is None:
+        return None
     return (close / previous_close - 1.0) * 100.0
+
+
+def _nested_timestamp(value: object, key: str) -> str | None:
+    if not isinstance(value, dict):
+        return None
+    parsed = _parse_timestamp(value.get(key))
+    return parsed.isoformat() if parsed is not None else None
+
+
+def _nested_positive_number(value: object, key: str) -> float | None:
+    if not isinstance(value, dict):
+        return None
+    return _positive_number(value.get(key))
+
+
+def _nested_non_negative_number(value: object, key: str) -> float | None:
+    if not isinstance(value, dict):
+        return None
+    return _non_negative_number(value.get(key))
+
+
+def _positive_number(value: object) -> float | None:
+    number = _number(value)
+    if number is None or number <= 0:
+        return None
+    return number
+
+
+def _non_negative_number(value: object) -> float | None:
+    number = _number(value)
+    if number is None or number < 0:
+        return None
+    return number
+
+
+def _number(value: object) -> float | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _snapshot_payload(
