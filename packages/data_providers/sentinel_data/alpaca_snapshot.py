@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -144,6 +145,8 @@ def _validated_quote(
         ask = float(latest_quote["ap"])
     except (KeyError, TypeError, ValueError):
         return None, "invalid_bid_or_ask"
+    if not math.isfinite(bid) or not math.isfinite(ask):
+        return None, "invalid_bid_or_ask"
     if bid <= 0 or ask <= 0 or ask < bid:
         return None, "invalid_bid_or_ask"
     midpoint = (bid + ask) / 2.0
@@ -232,9 +235,10 @@ def _non_negative_number(value: object) -> float | None:
 
 def _number(value: object) -> float | None:
     try:
-        return float(value)  # type: ignore[arg-type]
+        number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _snapshot_payload(
