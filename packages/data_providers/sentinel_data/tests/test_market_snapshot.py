@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
+from pytest import approx, raises
 from sentinel_data.market_snapshot import MarketSnapshot, structural_quality
 
 
@@ -20,15 +20,15 @@ def test_market_snapshot_derives_midpoint_spread_and_freshness() -> None:
         quality="high",
     )
 
-    assert snapshot.midpoint == pytest.approx(500.05)
-    assert snapshot.spread_bps == pytest.approx((0.1 / 500.05) * 10_000)
-    assert snapshot.age_seconds(NOW + timedelta(seconds=30)) == pytest.approx(30.0)
+    assert snapshot.midpoint == approx(500.05)
+    assert snapshot.spread_bps == approx((0.1 / 500.05) * 10_000)
+    assert snapshot.age_seconds(NOW + timedelta(seconds=30)) == approx(30.0)
     assert snapshot.is_stale(NOW + timedelta(minutes=1)) is False
     assert snapshot.is_stale(NOW + timedelta(minutes=3)) is True
 
 
 def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
-    with pytest.raises(ValueError, match="positive and non-crossed"):
+    with raises(ValueError, match="positive and non-crossed"):
         MarketSnapshot(
             symbol="SPY",
             asset_class="etf",
@@ -40,7 +40,7 @@ def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
             ask=500.0,
         )
 
-    with pytest.raises(ValueError, match="observed_at must include timezone"):
+    with raises(ValueError, match="observed_at must include timezone"):
         MarketSnapshot(
             symbol="SPY",
             asset_class="etf",
@@ -54,7 +54,7 @@ def test_market_snapshot_rejects_crossed_book_and_naive_timestamps() -> None:
 
 
 def test_market_snapshot_rejects_non_finite_values_and_impossible_ohlc() -> None:
-    with pytest.raises(ValueError, match="finite"):
+    with raises(ValueError, match="finite"):
         MarketSnapshot(
             symbol="SPY",
             asset_class="etf",
@@ -66,7 +66,7 @@ def test_market_snapshot_rejects_non_finite_values_and_impossible_ohlc() -> None
             ask=500.1,
         )
 
-    with pytest.raises(ValueError, match="day_open must be within"):
+    with raises(ValueError, match="day_open must be within"):
         MarketSnapshot(
             symbol="SPY",
             asset_class="etf",
