@@ -4,6 +4,8 @@ from typing import Any, cast
 from sentinel_agents.lab import Action, AssetClass, MarketFeatures, MarketQuote, Regime
 from sentinel_agents.runtime.market_data import (
     DEFAULT_UNIVERSE,
+    FORWARD_ADDITIONAL_ETFS,
+    FROZEN_V28_UNIVERSE,
     V29_ADDITIONAL_CRYPTO,
     V29_CRYPTO_SYMBOLS,
     V29_UNIVERSE,
@@ -30,10 +32,13 @@ def _quote(symbol: str, *, bid: float = 100.0, ask: float = 100.02) -> MarketQuo
     )
 
 
-def test_v29_expands_crypto_without_mutating_frozen_v28_universe() -> None:
-    assert len(DEFAULT_UNIVERSE) == 19
+def test_forward_universe_expands_without_mutating_historical_v28_tuple() -> None:
+    assert len(FROZEN_V28_UNIVERSE) == 19
     assert len(V29_ADDITIONAL_CRYPTO) == 8
-    assert len(V29_UNIVERSE) == 27
+    assert len(FORWARD_ADDITIONAL_ETFS) == 12
+    assert len(DEFAULT_UNIVERSE) == 39
+    assert len(V29_UNIVERSE) == 39
+    assert len({instrument.symbol for instrument in DEFAULT_UNIVERSE}) == len(DEFAULT_UNIVERSE)
     assert {
         "LINK/USD",
         "AVAX/USD",
@@ -44,7 +49,20 @@ def test_v29_expands_crypto_without_mutating_frozen_v28_universe() -> None:
         "BCH/USD",
         "DOT/USD",
     }.issubset(V29_CRYPTO_SYMBOLS)
-    assert tuple(V29_UNIVERSE[: len(DEFAULT_UNIVERSE)]) == DEFAULT_UNIVERSE
+    assert {
+        "UUP",
+        "FXE",
+        "FXY",
+        "SMH",
+        "XBI",
+        "KRE",
+        "VNQ",
+        "XLI",
+        "XLP",
+        "XLY",
+        "XLB",
+        "XLU",
+    }.issubset({instrument.symbol for instrument in DEFAULT_UNIVERSE})
 
 
 def test_v29_opens_cost_covered_expanded_crypto_candidate() -> None:
@@ -100,7 +118,7 @@ def test_v29_skips_held_symbols_and_respects_position_cap() -> None:
     assert decision.reason == "expanded_crypto_max_positions"
 
 
-def test_v29_provider_maps_cover_every_crypto_instrument() -> None:
+def test_provider_maps_cover_every_crypto_instrument() -> None:
     for instrument in V29_UNIVERSE:
         if instrument.asset_class is not AssetClass.CRYPTO:
             continue
@@ -108,7 +126,7 @@ def test_v29_provider_maps_cover_every_crypto_instrument() -> None:
         assert KrakenExecutableCryptoProvider._pair(instrument.provider_symbol)
 
 
-def test_existing_strategies_ignore_v29_only_assets() -> None:
+def test_forward_strategies_can_use_expanded_crypto_assets() -> None:
     legacy = MarketFeatures(
         symbol="SOL/USD",
         regime=Regime.TREND,
@@ -145,6 +163,6 @@ def test_existing_strategies_ignore_v29_only_assets() -> None:
         v28_held_symbols=set(),
         v29_held_symbols=set(),
     )
-    assert decisions["v2.1"].symbol == "SOL/USD"
-    assert decisions["v2.2"].symbol == "SOL/USD"
+    assert decisions["v2.1"].symbol == "LINK/USD"
+    assert decisions["v2.2"].symbol == "LINK/USD"
     assert decisions["v2.9"].symbol == "LINK/USD"

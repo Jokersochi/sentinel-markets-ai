@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -5,6 +6,9 @@ from datetime import datetime
 
 from .models import Action, Fill, MarketQuote, PaperAccount, Position, Side
 from .quality import DataQualityPolicy
+
+
+MAX_PAPER_ORDER_NOTIONAL_USD = 300.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +32,7 @@ class PaperBroker:
     ) -> Fill:
         if notional <= 0:
             raise ValueError("notional must be positive")
+        notional = min(notional, MAX_PAPER_ORDER_NOTIONAL_USD)
         entry_price = quote.ask if side is Side.LONG else quote.bid
         quantity = notional / entry_price
         quality = self.quality_policy.check_new_entry(

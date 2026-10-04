@@ -138,10 +138,9 @@ def is_us_regular_session(now: datetime) -> bool:
     return time(9, 30) <= clock < time(16, 0)
 
 
-# Frozen v2.8 universe activated 2026-08-15 04:18 UTC.
-# Do not add or remove symbols from this tuple retroactively; a changed universe
-# must start as a separately activated experiment (candidate v2.9 or later).
-DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
+# Historical v2-v2.8 universe activated 2026-08-15 04:18 UTC.
+# Keep this tuple immutable for audit/replay of the pre-expansion experiment.
+FROZEN_V28_UNIVERSE: tuple[RuntimeInstrument, ...] = (
     RuntimeInstrument("BTC/USD", "BTC", AssetClass.CRYPTO),
     RuntimeInstrument("ETH/USD", "ETH", AssetClass.CRYPTO),
     RuntimeInstrument("SOL/USD", "SOL", AssetClass.CRYPTO),
@@ -164,9 +163,9 @@ DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
 )
 
 
-# Forward-only v2.9 expanded-crypto experiment. DEFAULT_UNIVERSE above remains
-# immutable so v2-v2.8 can continue to be evaluated on their original 19 assets.
-V29_ADDITIONAL_CRYPTO: tuple[RuntimeInstrument, ...] = (
+# Forward-only PAPER market expansion activated after the 2026-10-04 policy change.
+# It broadens opportunity discovery without rewriting or backfilling historical trades.
+FORWARD_ADDITIONAL_CRYPTO: tuple[RuntimeInstrument, ...] = (
     RuntimeInstrument("LINK/USD", "LINK", AssetClass.CRYPTO),
     RuntimeInstrument("AVAX/USD", "AVAX", AssetClass.CRYPTO),
     RuntimeInstrument("XRP/USD", "XRP", AssetClass.CRYPTO),
@@ -177,10 +176,34 @@ V29_ADDITIONAL_CRYPTO: tuple[RuntimeInstrument, ...] = (
     RuntimeInstrument("DOT/USD", "DOT", AssetClass.CRYPTO),
 )
 
-V29_CRYPTO_SYMBOLS = frozenset(
-    instrument.symbol
-    for instrument in (*DEFAULT_UNIVERSE, *V29_ADDITIONAL_CRYPTO)
-    if instrument.asset_class is AssetClass.CRYPTO
+FORWARD_ADDITIONAL_ETFS: tuple[RuntimeInstrument, ...] = (
+    RuntimeInstrument("UUP", "UUP", AssetClass.ETF),
+    RuntimeInstrument("FXE", "FXE", AssetClass.ETF),
+    RuntimeInstrument("FXY", "FXY", AssetClass.ETF),
+    RuntimeInstrument("SMH", "SMH", AssetClass.ETF),
+    RuntimeInstrument("XBI", "XBI", AssetClass.ETF),
+    RuntimeInstrument("KRE", "KRE", AssetClass.ETF),
+    RuntimeInstrument("VNQ", "VNQ", AssetClass.ETF),
+    RuntimeInstrument("XLI", "XLI", AssetClass.ETF),
+    RuntimeInstrument("XLP", "XLP", AssetClass.ETF),
+    RuntimeInstrument("XLY", "XLY", AssetClass.ETF),
+    RuntimeInstrument("XLB", "XLB", AssetClass.ETF),
+    RuntimeInstrument("XLU", "XLU", AssetClass.ETF),
 )
 
-V29_UNIVERSE: tuple[RuntimeInstrument, ...] = (*DEFAULT_UNIVERSE, *V29_ADDITIONAL_CRYPTO)
+# DEFAULT_UNIVERSE is the active forward PAPER trading universe. Historical replay
+# must use FROZEN_V28_UNIVERSE when reproducing the pre-expansion cohort.
+DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
+    *FROZEN_V28_UNIVERSE,
+    *FORWARD_ADDITIONAL_CRYPTO,
+    *FORWARD_ADDITIONAL_ETFS,
+)
+
+# Backward-compatible names retained for the existing v2.9/runtime code paths.
+V29_ADDITIONAL_CRYPTO = FORWARD_ADDITIONAL_CRYPTO
+V29_CRYPTO_SYMBOLS = frozenset(
+    instrument.symbol
+    for instrument in DEFAULT_UNIVERSE
+    if instrument.asset_class is AssetClass.CRYPTO
+)
+V29_UNIVERSE: tuple[RuntimeInstrument, ...] = DEFAULT_UNIVERSE
