@@ -63,15 +63,20 @@ def evaluate_snapshot(
     if not isinstance(quotes, dict):
         return SnapshotFreshness(False, "missing_quotes", generated_age, True, 0)
 
+    source = payload.get("source")
     fresh_equity = 0
     for symbol, raw_quote in quotes.items():
         if not isinstance(raw_quote, dict):
             continue
         asset_class = raw_quote.get("asset_class")
-        is_equity = asset_class in {"etf", "equity"} or (
-            asset_class is None and isinstance(symbol, str) and "/" not in symbol
+        explicit_equity = asset_class in {"stock", "etf", "equity"}
+        alpaca_unknown_equity = (
+            source == "alpaca_iex"
+            and asset_class in {None, "unknown"}
+            and isinstance(symbol, str)
+            and "/" not in symbol
         )
-        if not is_equity:
+        if not (explicit_equity or alpaca_unknown_equity):
             continue
         timestamp = _parse_timestamp(raw_quote.get("timestamp"))
         if timestamp is None:
