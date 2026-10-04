@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sentinel_data import market_snapshot
 
-
 NOW = datetime(2026, 10, 3, 0, 0, tzinfo=UTC)
 
 
