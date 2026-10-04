@@ -1,6 +1,7 @@
 import datetime as dt
 
 import pytest
+
 from sentinel_data.market_snapshot import MarketSnapshot, structural_quality
 
 
