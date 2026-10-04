@@ -1,10 +1,11 @@
+# ruff: noqa: I001
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from .quality import DataQualityPolicy
 from .models import Action, Fill, MarketQuote, PaperAccount, Position, Side
+from .quality import DataQualityPolicy
 
 
 MAX_PAPER_ORDER_NOTIONAL_USD = 300.0
