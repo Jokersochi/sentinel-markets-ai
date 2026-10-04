@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
-from sentinel_agents.lab.broker import MAX_PAPER_ORDER_NOTIONAL_USD, PaperBroker
-from sentinel_agents.lab import AssetClass, MarketQuote, PaperAccount, Side
+from sentinel_agents.lab import AssetClass, MarketQuote, PaperAccount, PaperBroker, Side
 
 
 NOW = datetime(2026, 10, 4, 16, 0, tzinfo=UTC)
@@ -32,7 +31,6 @@ def test_paper_broker_caps_single_order_at_300_usd() -> None:
         now=NOW,
     )
 
-    assert MAX_PAPER_ORDER_NOTIONAL_USD == 300.0
     assert fill.notional == 300.0
     assert account.positions["BTC/USD"].notional == 300.0
 
