@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .models import Action, Fill, MarketQuote, PaperAccount, Position, Side
 from .quality import DataQualityPolicy
+from .models import Action, Fill, MarketQuote, PaperAccount, Position, Side
 
 
 MAX_PAPER_ORDER_NOTIONAL_USD = 300.0
