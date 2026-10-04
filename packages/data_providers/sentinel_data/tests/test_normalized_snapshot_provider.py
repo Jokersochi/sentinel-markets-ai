@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 
 
