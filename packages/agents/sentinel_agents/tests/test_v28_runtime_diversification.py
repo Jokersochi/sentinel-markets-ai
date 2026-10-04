@@ -1,5 +1,5 @@
 from sentinel_agents.lab import Action, MarketFeatures, Regime
-from sentinel_agents.runtime.market_data import DEFAULT_UNIVERSE
+from sentinel_agents.runtime.market_data import FROZEN_V28_UNIVERSE
 from sentinel_agents.runtime.v28 import (
     V28_DIVERSIFICATION_BUCKETS,
     V28_MAX_POSITIONS,
@@ -20,7 +20,7 @@ def _feature(symbol: str, score: float) -> MarketFeatures:
 
 def test_v28_diversification_map_covers_exact_frozen_universe() -> None:
     assert set(V28_DIVERSIFICATION_BUCKETS) == {
-        instrument.symbol for instrument in DEFAULT_UNIVERSE
+        instrument.symbol for instrument in FROZEN_V28_UNIVERSE
     }
     assert V28_MAX_POSITIONS == 3
 
