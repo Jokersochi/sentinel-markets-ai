@@ -6,6 +6,7 @@ unknown observations as ``None`` instead of manufacturing plausible numeric defa
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
@@ -38,6 +39,7 @@ class MarketSnapshot:
     day_close: float | None = None
     day_volume: float | None = None
     day_vwap: float | None = None
+    previous_close: float | None = None
     quality: SnapshotQuality = "low"
     quality_issues: tuple[str, ...] = ()
 
@@ -50,6 +52,8 @@ class MarketSnapshot:
         _require_aware(self.stale_after, field="stale_after")
         if self.stale_after <= self.observed_at:
             raise ValueError("stale_after must be later than observed_at")
+        if not math.isfinite(self.bid) or not math.isfinite(self.ask):
+            raise ValueError("snapshot bid/ask must be finite")
         if self.bid <= 0 or self.ask <= 0 or self.ask < self.bid:
             raise ValueError("snapshot bid/ask must be positive and non-crossed")
         for field, value in (
@@ -62,13 +66,20 @@ class MarketSnapshot:
             ("day_close", self.day_close),
             ("day_volume", self.day_volume),
             ("day_vwap", self.day_vwap),
+            ("previous_close", self.previous_close),
         ):
-            if value is not None and value < 0:
-                raise ValueError(f"{field} must be non-negative when supplied")
+            if value is not None and (not math.isfinite(value) or value < 0):
+                raise ValueError(f"{field} must be finite and non-negative when supplied")
+        if self.change_percent_24h is not None and not math.isfinite(self.change_percent_24h):
+            raise ValueError("change_percent_24h must be finite when supplied")
         if self.last_trade_at is not None:
             _require_aware(self.last_trade_at, field="last_trade_at")
-        if self.day_high is not None and self.day_low is not None and self.day_high < self.day_low:
-            raise ValueError("day_high must not be below day_low")
+        if self.day_high is not None and self.day_low is not None:
+            if self.day_high < self.day_low:
+                raise ValueError("day_high must not be below day_low")
+            for field, value in (("day_open", self.day_open), ("day_close", self.day_close)):
+                if value is not None and not self.day_low <= value <= self.day_high:
+                    raise ValueError(f"{field} must be within day_low/day_high")
 
     @property
     def midpoint(self) -> float:
@@ -101,6 +112,7 @@ def structural_quality(
     bid_size: float | None,
     ask_size: float | None,
     last_trade_at: datetime | None,
+    last_trade_price: float | None,
     change_percent_24h: float | None,
     daily_bar_complete: bool,
 ) -> tuple[SnapshotQuality, tuple[str, ...]]:
@@ -111,6 +123,8 @@ def structural_quality(
         issues.append("missing_top_book_size")
     if last_trade_at is None:
         issues.append("missing_last_trade_timestamp")
+    if last_trade_price is None:
+        issues.append("missing_last_trade_price")
     if change_percent_24h is None:
         issues.append("missing_24h_change")
     if not daily_bar_complete:
