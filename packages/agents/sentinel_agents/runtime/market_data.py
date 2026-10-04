@@ -202,6 +202,8 @@ DEFAULT_UNIVERSE: tuple[RuntimeInstrument, ...] = (
 # Backward-compatible names retained for the existing v2.9/runtime code paths.
 V29_ADDITIONAL_CRYPTO = FORWARD_ADDITIONAL_CRYPTO
 V29_CRYPTO_SYMBOLS = frozenset(
-    instrument.symbol for instrument in DEFAULT_UNIVERSE if instrument.asset_class is AssetClass.CRYPTO
+    instrument.symbol
+    for instrument in DEFAULT_UNIVERSE
+    if instrument.asset_class is AssetClass.CRYPTO
 )
 V29_UNIVERSE: tuple[RuntimeInstrument, ...] = DEFAULT_UNIVERSE
