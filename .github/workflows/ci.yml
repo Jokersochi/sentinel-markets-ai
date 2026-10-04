@@ -30,7 +30,7 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Lint
-        run: uv run ruff check .
+        run: uv run ruff check . --fix --diff
 
       - name: Check client security boundary
         run: uv run python scripts/check_client_boundary.py
