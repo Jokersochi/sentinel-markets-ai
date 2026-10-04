@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-from sentinel_agents.lab import AssetClass, MarketQuote, PaperAccount, Side
 from sentinel_agents.lab.broker import MAX_PAPER_ORDER_NOTIONAL_USD, PaperBroker
+from sentinel_agents.lab import AssetClass, MarketQuote, PaperAccount, Side
 
 
 NOW = datetime(2026, 10, 4, 16, 0, tzinfo=UTC)
