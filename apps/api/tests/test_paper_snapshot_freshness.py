@@ -47,6 +47,29 @@ def test_open_market_snapshot_accepts_fresh_75_percent_coverage() -> None:
     assert result.fresh_equity_quotes == 12
 
 
+def test_alpaca_unknown_taxonomy_still_counts_as_equity_freshness() -> None:
+    payload = _payload(generated_age=30, market_open=True, quote_ages=[])
+    payload["source"] = "alpaca_iex"
+    payload["quotes"] = {
+        f"SYM{index}": {
+            "asset_class": "unknown",
+            "timestamp": (NOW - timedelta(seconds=30)).isoformat(),
+        }
+        for index in range(12)
+    }
+
+    result = evaluate_snapshot(
+        payload,
+        now=NOW,
+        max_age_seconds=120,
+        min_fresh_equity_quotes=12,
+    )
+
+    assert result.ready
+    assert result.reason == "fresh_open_market_snapshot"
+    assert result.fresh_equity_quotes == 12
+
+
 def test_closed_market_snapshot_only_needs_fresh_generation() -> None:
     result = evaluate_snapshot(
         _payload(generated_age=30, market_open=False, quote_ages=[]),
