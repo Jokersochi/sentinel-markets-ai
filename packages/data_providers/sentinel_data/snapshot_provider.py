@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -89,6 +90,9 @@ class SnapshotEquityProvider:
             item.get("day_volume"), field="day_volume", symbol=symbol
         )
         day_vwap = _optional_positive_float(item.get("day_vwap"), field="day_vwap", symbol=symbol)
+        previous_close = _optional_positive_float(
+            item.get("previous_close"), field="previous_close", symbol=symbol
+        )
         daily_bar_complete = all(
             value is not None for value in (day_open, day_high, day_low, day_close, day_volume)
         )
@@ -96,6 +100,7 @@ class SnapshotEquityProvider:
             bid_size=bid_size,
             ask_size=ask_size,
             last_trade_at=last_trade_timestamp,
+            last_trade_price=last_trade_price,
             change_percent_24h=change_percent_24h,
             daily_bar_complete=daily_bar_complete,
         )
@@ -125,6 +130,7 @@ class SnapshotEquityProvider:
             day_close=day_close,
             day_volume=day_volume,
             day_vwap=day_vwap,
+            previous_close=previous_close,
             quality=quality,
             quality_issues=quality_issues,
         )
@@ -180,7 +186,7 @@ def _positive_float(value: object, *, field: str, symbol: str) -> float:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
         raise ValueError(f"invalid {field} for {symbol}") from exc
-    if number <= 0:
+    if not math.isfinite(number) or number <= 0:
         raise ValueError(f"invalid {field} for {symbol}")
     return number
 
@@ -198,7 +204,7 @@ def _optional_non_negative_float(value: object, *, field: str, symbol: str) -> f
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
         raise ValueError(f"invalid {field} for {symbol}") from exc
-    if number < 0:
+    if not math.isfinite(number) or number < 0:
         raise ValueError(f"invalid {field} for {symbol}")
     return number
 
@@ -207,9 +213,12 @@ def _optional_float(value: object, *, field: str, symbol: str) -> float | None:
     if value is None:
         return None
     try:
-        return float(value)  # type: ignore[arg-type]
+        number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
         raise ValueError(f"invalid {field} for {symbol}") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"invalid {field} for {symbol}")
+    return number
 
 
 def _parse_timestamp(value: object, *, field: str, symbol: str) -> datetime:
