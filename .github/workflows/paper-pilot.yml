@@ -28,6 +28,7 @@ jobs:
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
       PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS: "120"
       PAPER_SNAPSHOT_MIN_FRESH_ETFS: "12"
+      PAPER_DAILY_NET_PROFIT_TARGET_USD: "500"
 
     steps:
       - name: Checkout main
@@ -142,10 +143,12 @@ jobs:
           uv run python -m app.workers.paper_report_enrichment
           --input "${PAPER_STATE_DIR}/summary.json"
 
-      - name: Partition main and research scoreboards
+      - name: Partition scoreboards and compute daily net-profit target
         run: >-
           uv run python -m app.workers.paper_report_partition
           --input "${PAPER_STATE_DIR}/summary.json"
+          --database-url "${DATABASE_URL}"
+          --daily-net-profit-target-usd "${PAPER_DAILY_NET_PROFIT_TARGET_USD}"
 
       - name: Publish latest paper state
         shell: bash
@@ -176,6 +179,8 @@ jobs:
           echo "- Mode: paper only" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Real orders: disabled" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Persistent state: paper-state branch" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Primary research KPI: +$${PAPER_DAILY_NET_PROFIT_TARGET_USD} realized net PAPER P/L per UTC day" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Turnover: informational only; it does not satisfy the profit target" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot handoff: ${PAPER_SNAPSHOT_SYNC_STATUS}" >> "${GITHUB_STEP_SUMMARY}"
           echo "- 24/7 crypto execution source: Kraken public top book (read only)" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Market snapshot commit: ${PAPER_MARKET_DATA_COMMIT:-none}" >> "${GITHUB_STEP_SUMMARY}"
