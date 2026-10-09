@@ -108,9 +108,7 @@ def test_enrich_observability_uses_only_persisted_lifecycle_events(tmp_path: Pat
                         "timestamp": closed_at.isoformat(),
                         "version": "v2",
                         "event_type": "SIGNAL_CLOSE",
-                        "payload_json": json.dumps(
-                            {"symbol": "BTC/USD", "realized_pnl": 8.0}
-                        ),
+                        "payload_json": json.dumps({"symbol": "BTC/USD", "realized_pnl": 8.0}),
                     },
                 ],
             )
@@ -232,6 +230,4 @@ def test_fragility_marks_positive_edge_that_crosses_zero_under_cost_x2() -> None
     assert strategy["observability"]["historical_max_drawdown_pct"] == pytest.approx(0.75)
     assert strategy["observability"]["historical_max_drawdown_complete_history"] is False
     assert strategy["fragility"]["classification"] == "EDGE_DISAPPEARS"
-    assert strategy["fragility"]["reason"] == (
-        "positive_baseline_edge_disappears_under_COSTx2"
-    )
+    assert strategy["fragility"]["reason"] == ("positive_baseline_edge_disappears_under_COSTx2")

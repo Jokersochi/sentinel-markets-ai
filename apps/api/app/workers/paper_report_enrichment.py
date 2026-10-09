@@ -160,16 +160,12 @@ def _strategy_observability(
     )
     if not isinstance(previous_observability, dict):
         previous_observability = {}
-    previous_max_drawdown = _finite_float(
-        previous_observability.get("historical_max_drawdown_pct")
-    )
+    previous_max_drawdown = _finite_float(previous_observability.get("historical_max_drawdown_pct"))
     drawdown_values = [
         value for value in (previous_max_drawdown, current_drawdown) if value is not None
     ]
     historical_max_drawdown = max(drawdown_values) if drawdown_values else None
-    drawdown_coverage_start = previous_observability.get(
-        "historical_max_drawdown_coverage_start"
-    )
+    drawdown_coverage_start = previous_observability.get("historical_max_drawdown_coverage_start")
     if not isinstance(drawdown_coverage_start, str) or not drawdown_coverage_start:
         drawdown_coverage_start = default_coverage_start
 
@@ -356,12 +352,8 @@ def _build_fragility_diagnostics(payload: dict[str, Any]) -> dict[str, Any]:
     stress = stress if isinstance(stress, dict) else {}
     cost_root = stress.get("COSTx2")
     delay_root = stress.get("DELAY")
-    cost_by_version = (
-        cost_root.get("by_version") if isinstance(cost_root, dict) else {}
-    )
-    delay_by_version = (
-        delay_root.get("by_version") if isinstance(delay_root, dict) else {}
-    )
+    cost_by_version = cost_root.get("by_version") if isinstance(cost_root, dict) else {}
+    delay_by_version = delay_root.get("by_version") if isinstance(delay_root, dict) else {}
     if not isinstance(cost_by_version, dict):
         cost_by_version = {}
     if not isinstance(delay_by_version, dict):
@@ -373,9 +365,7 @@ def _build_fragility_diagnostics(payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("version") is not None
     }
     by_version = {
-        version: _classify_fragility(
-            cost_by_version.get(version), delay_by_version.get(version)
-        )
+        version: _classify_fragility(cost_by_version.get(version), delay_by_version.get(version))
         for version in sorted(versions)
     }
     return {
@@ -654,9 +644,7 @@ def main() -> None:
         json.dumps(
             {
                 "net_liquidation_reporting": payload.get("net_liquidation_reporting", {}),
-                "paper_observability_reporting": payload.get(
-                    "paper_observability_reporting", {}
-                ),
+                "paper_observability_reporting": payload.get("paper_observability_reporting", {}),
             },
             sort_keys=True,
         )
