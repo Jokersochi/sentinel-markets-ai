@@ -1,4 +1,4 @@
-name: Temporary lint autofix observability PR
+name: Temporary lint diagnostics observability PR
 
 on:
   push:
@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 jobs:
-  lint-fix:
+  lint-diagnostics:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -21,20 +21,19 @@ jobs:
         run: python -m pip install --upgrade pip uv
       - name: Install dependencies
         run: uv sync --dev --no-install-project
-      - name: Autofix lint and format
+      - name: Capture lint output
+        shell: bash
         run: |
-          uv run ruff check --fix apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
-          uv run ruff format apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
-      - name: Commit fixes
+          set +e
+          uv run ruff check apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py > observability-lint.txt 2>&1
+          cat observability-lint.txt
+          exit 0
+      - name: Commit diagnostics
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet; then
-            echo "No lint changes needed"
-            exit 0
-          fi
           git config user.name "sentinel-ci-bot"
           git config user.email "sentinel-ci-bot@users.noreply.github.com"
-          git add apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
-          git commit -m "style: lint observability metrics"
+          git add observability-lint.txt
+          git commit -m "chore: capture observability lint diagnostics"
           git push origin HEAD:paper-observability-metrics-v2
