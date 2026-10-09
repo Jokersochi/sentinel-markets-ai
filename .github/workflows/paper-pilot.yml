@@ -58,6 +58,10 @@ jobs:
           if git ls-remote --exit-code --heads origin paper-state >/dev/null 2>&1; then
             git fetch --depth=1 origin paper-state
             git show FETCH_HEAD:paper.db > "${STATE_DIR}/paper.db"
+            if git cat-file -e FETCH_HEAD:summary.json 2>/dev/null; then
+              git show FETCH_HEAD:summary.json > "${STATE_DIR}/previous_summary.json"
+              echo "Restored previous summary.json for forward-only observability continuity"
+            fi
             echo "Restored paper.db from paper-state"
           else
             echo "No paper-state branch yet; starting a fresh virtual account"
@@ -137,10 +141,12 @@ jobs:
           --snapshot-sync-status "${PAPER_SNAPSHOT_SYNC_STATUS}"
           --output "${PAPER_STATE_DIR}/summary.json"
 
-      - name: Add net-liquidation cost view
+      - name: Add net-liquidation and observability views
         run: >-
           uv run python -m app.workers.paper_report_enrichment
           --input "${PAPER_STATE_DIR}/summary.json"
+          --database-url "${DATABASE_URL}"
+          --previous-summary "${PAPER_STATE_DIR}/previous_summary.json"
 
       - name: Partition main and research scoreboards
         run: >-
@@ -181,6 +187,7 @@ jobs:
           echo "- Market snapshot commit: ${PAPER_MARKET_DATA_COMMIT:-none}" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Entry freshness target: <= ${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}s" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Net-liquidation view: includes estimated exit commission" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Observability: forward-only max DD, persisted-entry turnover, matched time in market" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Main scoreboard: frozen v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Expanded-crypto activity challenger: v2.9 (forward-only)" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Research scoreboard: v3.0 through v3.9" >> "${GITHUB_STEP_SUMMARY}"
