@@ -1,0 +1,40 @@
+name: Temporary lint autofix observability PR
+
+on:
+  push:
+    branches: ["paper-observability-metrics-v2"]
+
+permissions:
+  contents: write
+
+jobs:
+  lint-fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: paper-observability-metrics-v2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: python -m pip install --upgrade pip uv
+      - name: Install dependencies
+        run: uv sync --dev --no-install-project
+      - name: Autofix lint and format
+        run: |
+          uv run ruff check --fix apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
+          uv run ruff format apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
+      - name: Commit fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "No lint changes needed"
+            exit 0
+          fi
+          git config user.name "sentinel-ci-bot"
+          git config user.email "sentinel-ci-bot@users.noreply.github.com"
+          git add apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
+          git commit -m "style: lint observability metrics"
+          git push origin HEAD:paper-observability-metrics-v2
