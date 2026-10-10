@@ -21,40 +21,25 @@ jobs:
         run: python -m pip install --upgrade pip uv
       - name: Install dependencies
         run: uv sync --dev --no-install-project
-      - name: Repair and capture lint
+      - name: Clear final lint finding
         shell: bash
         run: |
           python - <<'PY'
           from pathlib import Path
 
-          enrichment = Path("apps/api/app/workers/paper_report_enrichment.py")
-          text = enrichment.read_text(encoding="utf-8")
+          path = Path("apps/api/app/workers/paper_report_enrichment.py")
+          text = path.read_text(encoding="utf-8")
           text = text.replace(
-              '            "union of explicitly matched persisted open/close intervals divided by ledger coverage; "\n'
-              '            "returns null when unmatched or inconsistent lifecycle events are observed"\n',
-              '            "union of explicitly matched persisted open/close intervals divided by "\n'
               '            "ledger coverage; returns null when unmatched or inconsistent lifecycle events are observed"\n',
+              '            "ledger coverage; returns null when unmatched or "\n'
+              '            "inconsistent lifecycle events are observed"\n',
           )
-          enrichment.write_text(text, encoding="utf-8")
-
-          tests = Path("apps/api/tests/test_paper_report_enrichment.py")
-          test_text = tests.read_text(encoding="utf-8")
-          test_text = test_text.replace(
-              '                    "INSERT INTO paper_ledger_events(sequence,timestamp,version,event_type,payload_json) "\n'
-              '                    "VALUES (:sequence,:timestamp,:version,:event_type,:payload_json)"\n',
-              '                    "INSERT INTO paper_ledger_events("\n'
-              '                    "sequence,timestamp,version,event_type,payload_json) "\n'
-              '                    "VALUES (:sequence,:timestamp,:version,:event_type,:payload_json)"\n',
-          )
-          tests.write_text(test_text, encoding="utf-8")
+          path.write_text(text, encoding="utf-8")
           PY
-          set +e
-          uv run ruff check --fix apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
           uv run ruff format apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py
           uv run ruff check apps/api/app/workers/paper_report_enrichment.py apps/api/tests/test_paper_report_enrichment.py > observability-lint.txt 2>&1
           cat observability-lint.txt
-          exit 0
-      - name: Commit repairs and diagnostics
+      - name: Commit final repair
         shell: bash
         run: |
           set -euo pipefail
@@ -65,5 +50,5 @@ jobs:
             echo "No changes to commit"
             exit 0
           fi
-          git commit -m "style: clear observability lint findings"
+          git commit -m "style: clear final observability lint finding"
           git push origin HEAD:paper-observability-metrics-v2
