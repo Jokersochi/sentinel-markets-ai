@@ -421,12 +421,18 @@ def _classify_fragility(cost: object, delay: object) -> dict[str, Any]:
         and delay_baseline is not None
         and delay_baseline > 0
         and delay_pnl is not None
+        and delay_pnl <= 0
     ):
-        if delay_pnl <= 0:
-            result["classification"] = "EDGE_DISAPPEARS"
-            result["reason"] = "positive_baseline_edge_disappears_under_DELAY"
-            result["min_stress_retention_ratio"] = delay_pnl / delay_baseline
-            return result
+        result["classification"] = "EDGE_DISAPPEARS"
+        result["reason"] = "positive_baseline_edge_disappears_under_DELAY"
+        result["min_stress_retention_ratio"] = delay_pnl / delay_baseline
+        return result
+    if (
+        delay_samples > 0
+        and delay_baseline is not None
+        and delay_baseline > 0
+        and delay_pnl is not None
+    ):
         retention.append(delay_pnl / delay_baseline)
 
     floor = min(retention)

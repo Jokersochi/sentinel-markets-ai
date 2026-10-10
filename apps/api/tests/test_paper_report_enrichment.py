@@ -5,8 +5,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from app.workers.paper_report_enrichment import enrich_net_liquidation, enrich_observability
 from sqlalchemy import create_engine, text
+
+from app.workers.paper_report_enrichment import enrich_net_liquidation, enrich_observability
 
 
 def test_enrich_net_liquidation_subtracts_exit_commission() -> None:
