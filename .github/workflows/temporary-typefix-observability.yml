@@ -29,26 +29,26 @@ jobs:
 
           path = Path("apps/api/app/workers/paper_report_enrichment.py")
           text = path.read_text(encoding="utf-8")
-          old = '''def _int_or_zero(value: object) -> int:
-              try:
-                  return max(0, int(value))  # type: ignore[arg-type]
-              except (TypeError, ValueError):
-                  return 0
-          '''
-          old = old.replace("            ", "")
-          new = '''def _int_or_zero(value: object) -> int:
-              if isinstance(value, bool):
-                  return int(value)
-              if isinstance(value, int):
-                  return max(0, value)
-              if isinstance(value, (float, str)):
-                  try:
-                      return max(0, int(value))
-                  except (ValueError, OverflowError):
-                      return 0
-              return 0
-          '''
-          new = new.replace("            ", "")
+          old = (
+              "def _int_or_zero(value: object) -> int:\n"
+              "    try:\n"
+              "        return max(0, int(value))  # type: ignore[arg-type]\n"
+              "    except (TypeError, ValueError):\n"
+              "        return 0\n"
+          )
+          new = (
+              "def _int_or_zero(value: object) -> int:\n"
+              "    if isinstance(value, bool):\n"
+              "        return int(value)\n"
+              "    if isinstance(value, int):\n"
+              "        return max(0, value)\n"
+              "    if isinstance(value, (float, str)):\n"
+              "        try:\n"
+              "            return max(0, int(value))\n"
+              "        except (ValueError, OverflowError):\n"
+              "            return 0\n"
+              "    return 0\n"
+          )
           if old not in text:
               raise SystemExit("expected _int_or_zero block not found")
           path.write_text(text.replace(old, new), encoding="utf-8")
