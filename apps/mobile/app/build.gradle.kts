@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val sentinelApiBaseUrlProvider = providers.gradleProperty("SENTINEL_API_BASE_URL")
+    .orElse(providers.environmentVariable("SENTINEL_API_BASE_URL"))
+    .orElse("")
+val sentinelApiBaseUrl = sentinelApiBaseUrlProvider.get()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "ai.sentinelmarkets.mobile"
     compileSdk = 36
@@ -15,6 +22,7 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SENTINEL_API_BASE_URL", "\"$sentinelApiBaseUrl\"")
     }
 
     buildTypes {
@@ -34,6 +42,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -52,6 +61,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
