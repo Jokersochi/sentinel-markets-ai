@@ -1,12 +1,1 @@
-E501 Line too long (104 > 100)
-   --> apps/api/app/workers/paper_report_enrichment.py:578:101
-    |
-576 |         "time_in_market_definition": (
-577 |             "union of explicitly matched persisted open/close intervals divided by "
-578 |             "ledger coverage; returns null when unmatched or inconsistent lifecycle events are observed"
-    |                                                                                                     ^^^^
-579 |         ),
-580 |         "historical_max_drawdown_definition": (
-    |
-
-Found 1 error.
+All checks passed!

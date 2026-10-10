@@ -575,7 +575,8 @@ def _observability_reporting_metadata(
         "turnover_definition": "sum of persisted OPEN.notional and PAIR_OPEN.gross_notional",
         "time_in_market_definition": (
             "union of explicitly matched persisted open/close intervals divided by "
-            "ledger coverage; returns null when unmatched or inconsistent lifecycle events are observed"
+            "ledger coverage; returns null when unmatched or "
+            "inconsistent lifecycle events are observed"
         ),
         "historical_max_drawdown_definition": (
             "maximum persisted summary drawdown observed from metric activation forward; "
