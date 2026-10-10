@@ -190,30 +190,36 @@ def _build_execution_cost_diagnostics(
         if not isinstance(payload, dict):
             continue
         event_type = row.get("event_type", "")
-        symbol = _event_symbol(payload)
-        if symbol is None:
-            if event_type == "EXECUTION_REJECTED" and _is_liquidity_rejection(payload):
-                symbol = "UNSPECIFIED"
-            else:
-                continue
-        aggregate = aggregates.setdefault(
-            symbol,
-            {
-                "recorded_commissions": 0.0,
-                "realized_pnl": 0.0,
-                "closed_trades": 0,
-                "spread_cost": 0.0,
-                "spread_samples": 0,
-                "top_book_utilization_sum": 0.0,
-                "top_book_samples": 0,
-                "liquidity_rejections": 0,
-            },
-        )
 
-        if event_type in {"OPEN", "PAIR_OPEN"}:
-            aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
-                payload.get("entry_fee", payload.get("entry_fees"))
-            )
+        if event_type == "OPEN":
+            symbol = _event_symbol(payload)
+            if symbol is None:
+                continue
+            aggregate = _aggregate_for(aggregates, symbol)
+            execution = _object(payload.get("execution"))
+            if execution is not None:
+                _apply_execution_metrics(aggregate, execution)
+            else:
+                _apply_legacy_entry_metrics(aggregate, payload)
+            continue
+
+        if event_type == "PAIR_OPEN":
+            applied = False
+            for symbol_key, execution_key in (
+                ("first_symbol", "first_execution"),
+                ("second_symbol", "second_execution"),
+            ):
+                symbol = payload.get(symbol_key)
+                execution = _object(payload.get(execution_key))
+                if isinstance(symbol, str) and symbol and execution is not None:
+                    _apply_execution_metrics(_aggregate_for(aggregates, symbol), execution)
+                    applied = True
+            if not applied:
+                symbol = _event_symbol(payload)
+                if symbol is not None:
+                    _apply_legacy_entry_metrics(_aggregate_for(aggregates, symbol), payload)
+            continue
+
         if event_type in {
             "SIGNAL_CLOSE",
             "STOP_CLOSE",
@@ -221,30 +227,19 @@ def _build_execution_cost_diagnostics(
             "PAIR_STOP_CLOSE",
             "RISK_PROTECTION_CLOSE",
         }:
-            aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
-                payload.get("exit_fee", payload.get("exit_fees"))
-            )
-            if "realized_pnl" in payload:
-                aggregate["realized_pnl"] = float(aggregate["realized_pnl"]) + _number(
-                    payload.get("realized_pnl")
-                )
-                aggregate["closed_trades"] = int(aggregate["closed_trades"]) + 1
-
-        for field in ("entry_spread_cost", "exit_spread_cost"):
-            value = _optional_number(payload.get(field))
-            if value is not None:
-                aggregate["spread_cost"] = float(aggregate["spread_cost"]) + value
-                aggregate["spread_samples"] = int(aggregate["spread_samples"]) + 1
-
-        utilization = _optional_number(payload.get("top_book_utilization_pct"))
-        if utilization is not None:
-            aggregate["top_book_utilization_sum"] = (
-                float(aggregate["top_book_utilization_sum"]) + utilization
-            )
-            aggregate["top_book_samples"] = int(aggregate["top_book_samples"]) + 1
+            _apply_close_event(aggregates, payload)
+            continue
 
         if event_type == "EXECUTION_REJECTED" and _is_liquidity_rejection(payload):
+            symbol = _event_symbol(payload) or "UNSPECIFIED"
+            aggregate = _aggregate_for(aggregates, symbol)
             aggregate["liquidity_rejections"] = int(aggregate["liquidity_rejections"]) + 1
+            continue
+
+        symbol = _event_symbol(payload)
+        if symbol is not None:
+            aggregate = _aggregate_for(aggregates, symbol)
+            _apply_legacy_observed_metrics(aggregate, payload)
 
     result: list[PaperExecutionCostDiagnostic] = []
     for symbol, aggregate in sorted(aggregates.items()):
@@ -268,6 +263,131 @@ def _build_execution_cost_diagnostics(
             )
         )
     return result
+
+
+def _apply_close_event(
+    aggregates: dict[str, dict[str, float | int]],
+    payload: dict[str, object],
+) -> None:
+    """Consume canonical single/pair executions before legacy aggregate fields."""
+
+    pair_executions = payload.get("executions")
+    applied_pair_metrics = False
+    if isinstance(pair_executions, list):
+        for raw_execution in pair_executions:
+            execution = _object(raw_execution)
+            if execution is None:
+                continue
+            symbol = execution.get("symbol")
+            if not isinstance(symbol, str) or not symbol:
+                continue
+            _apply_execution_metrics(_aggregate_for(aggregates, symbol), execution)
+            applied_pair_metrics = True
+
+    if applied_pair_metrics:
+        pair_symbol = _event_symbol(payload)
+        if pair_symbol is not None:
+            _apply_realized_trade(_aggregate_for(aggregates, pair_symbol), payload)
+        return
+
+    symbol = _event_symbol(payload)
+    if symbol is None:
+        return
+    aggregate = _aggregate_for(aggregates, symbol)
+    execution = _object(payload.get("execution"))
+    if execution is not None:
+        _apply_execution_metrics(aggregate, execution)
+    else:
+        _apply_legacy_exit_metrics(aggregate, payload)
+    _apply_realized_trade(aggregate, payload)
+
+
+def _aggregate_for(
+    aggregates: dict[str, dict[str, float | int]], symbol: str
+) -> dict[str, float | int]:
+    return aggregates.setdefault(
+        symbol,
+        {
+            "recorded_commissions": 0.0,
+            "realized_pnl": 0.0,
+            "closed_trades": 0,
+            "spread_cost": 0.0,
+            "spread_samples": 0,
+            "top_book_utilization_sum": 0.0,
+            "top_book_samples": 0,
+            "liquidity_rejections": 0,
+        },
+    )
+
+
+def _apply_execution_metrics(
+    aggregate: dict[str, float | int], execution: dict[str, object]
+) -> None:
+    commission = _optional_number(execution.get("commission"))
+    if commission is not None:
+        aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + commission
+
+    spread_cost = _optional_number(execution.get("midpoint_spread_cost"))
+    if spread_cost is not None:
+        aggregate["spread_cost"] = float(aggregate["spread_cost"]) + spread_cost
+        aggregate["spread_samples"] = int(aggregate["spread_samples"]) + 1
+
+    utilization = _optional_number(execution.get("top_book_utilization"))
+    if utilization is not None:
+        aggregate["top_book_utilization_sum"] = (
+            float(aggregate["top_book_utilization_sum"]) + utilization * 100.0
+        )
+        aggregate["top_book_samples"] = int(aggregate["top_book_samples"]) + 1
+
+
+def _apply_realized_trade(aggregate: dict[str, float | int], payload: dict[str, object]) -> None:
+    realized_pnl = _optional_number(payload.get("realized_pnl"))
+    if realized_pnl is None:
+        return
+    aggregate["realized_pnl"] = float(aggregate["realized_pnl"]) + realized_pnl
+    aggregate["closed_trades"] = int(aggregate["closed_trades"]) + 1
+
+
+def _apply_legacy_entry_metrics(
+    aggregate: dict[str, float | int], payload: dict[str, object]
+) -> None:
+    aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
+        payload.get("entry_fee", payload.get("entry_fees"))
+    )
+    _apply_legacy_observed_metrics(aggregate, payload)
+
+
+def _apply_legacy_exit_metrics(
+    aggregate: dict[str, float | int], payload: dict[str, object]
+) -> None:
+    aggregate["recorded_commissions"] = float(aggregate["recorded_commissions"]) + _number(
+        payload.get("exit_fee", payload.get("exit_fees"))
+    )
+    _apply_legacy_observed_metrics(aggregate, payload)
+
+
+def _apply_legacy_observed_metrics(
+    aggregate: dict[str, float | int], payload: dict[str, object]
+) -> None:
+    for field in ("entry_spread_cost", "exit_spread_cost"):
+        value = _optional_number(payload.get(field))
+        if value is not None:
+            aggregate["spread_cost"] = float(aggregate["spread_cost"]) + value
+            aggregate["spread_samples"] = int(aggregate["spread_samples"]) + 1
+
+    utilization = _optional_number(payload.get("top_book_utilization_pct"))
+    if utilization is not None:
+        aggregate["top_book_utilization_sum"] = (
+            float(aggregate["top_book_utilization_sum"]) + utilization
+        )
+        aggregate["top_book_samples"] = int(aggregate["top_book_samples"]) + 1
+
+
+def _object(value: object) -> dict[str, object] | None:
+    """Normalize an execution payload to a string-keyed mapping."""
+    if not isinstance(value, dict):
+        return None
+    return {str(key): item for key, item in value.items()}
 
 
 def _event_symbol(payload: dict[str, object]) -> str | None:
