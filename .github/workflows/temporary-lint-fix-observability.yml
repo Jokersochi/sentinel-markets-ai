@@ -37,40 +37,42 @@ jobs:
 
           path = Path("apps/api/app/workers/paper_report_enrichment.py")
           text = path.read_text(encoding="utf-8")
-          old = '''    retention = [cost_x2 / cost_baseline]
-          if (
-              delay_samples > 0
-              and delay_baseline is not None
-              and delay_baseline > 0
-              and delay_pnl is not None
-          ):
-              if delay_pnl <= 0:
-                  result["classification"] = "EDGE_DISAPPEARS"
-                  result["reason"] = "positive_baseline_edge_disappears_under_DELAY"
-                  result["min_stress_retention_ratio"] = delay_pnl / delay_baseline
-                  return result
-              retention.append(delay_pnl / delay_baseline)
-          '''
-          new = '''    retention = [cost_x2 / cost_baseline]
-          if (
-              delay_samples > 0
-              and delay_baseline is not None
-              and delay_baseline > 0
-              and delay_pnl is not None
-              and delay_pnl <= 0
-          ):
-              result["classification"] = "EDGE_DISAPPEARS"
-              result["reason"] = "positive_baseline_edge_disappears_under_DELAY"
-              result["min_stress_retention_ratio"] = delay_pnl / delay_baseline
-              return result
-          if (
-              delay_samples > 0
-              and delay_baseline is not None
-              and delay_baseline > 0
-              and delay_pnl is not None
-          ):
-              retention.append(delay_pnl / delay_baseline)
-          '''
+          old = (
+              "    retention = [cost_x2 / cost_baseline]\n"
+              "    if (\n"
+              "        delay_samples > 0\n"
+              "        and delay_baseline is not None\n"
+              "        and delay_baseline > 0\n"
+              "        and delay_pnl is not None\n"
+              "    ):\n"
+              "        if delay_pnl <= 0:\n"
+              "            result[\"classification\"] = \"EDGE_DISAPPEARS\"\n"
+              "            result[\"reason\"] = \"positive_baseline_edge_disappears_under_DELAY\"\n"
+              "            result[\"min_stress_retention_ratio\"] = delay_pnl / delay_baseline\n"
+              "            return result\n"
+              "        retention.append(delay_pnl / delay_baseline)\n"
+          )
+          new = (
+              "    retention = [cost_x2 / cost_baseline]\n"
+              "    if (\n"
+              "        delay_samples > 0\n"
+              "        and delay_baseline is not None\n"
+              "        and delay_baseline > 0\n"
+              "        and delay_pnl is not None\n"
+              "        and delay_pnl <= 0\n"
+              "    ):\n"
+              "        result[\"classification\"] = \"EDGE_DISAPPEARS\"\n"
+              "        result[\"reason\"] = \"positive_baseline_edge_disappears_under_DELAY\"\n"
+              "        result[\"min_stress_retention_ratio\"] = delay_pnl / delay_baseline\n"
+              "        return result\n"
+              "    if (\n"
+              "        delay_samples > 0\n"
+              "        and delay_baseline is not None\n"
+              "        and delay_baseline > 0\n"
+              "        and delay_pnl is not None\n"
+              "    ):\n"
+              "        retention.append(delay_pnl / delay_baseline)\n"
+          )
           if old not in text:
               raise SystemExit("expected nested delay block not found")
           path.write_text(text.replace(old, new), encoding="utf-8")
