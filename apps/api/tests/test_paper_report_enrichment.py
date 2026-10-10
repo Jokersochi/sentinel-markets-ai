@@ -5,9 +5,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
-
 from app.workers.paper_report_enrichment import enrich_net_liquidation, enrich_observability
+from sqlalchemy import create_engine, text
 
 
 def test_enrich_net_liquidation_subtracts_exit_commission() -> None:
@@ -91,7 +90,8 @@ def test_enrich_observability_uses_only_persisted_lifecycle_events(tmp_path: Pat
             )
             connection.execute(
                 text(
-                    "INSERT INTO paper_ledger_events(sequence,timestamp,version,event_type,payload_json) "
+                    "INSERT INTO paper_ledger_events("
+                    "sequence,timestamp,version,event_type,payload_json) "
                     "VALUES (:sequence,:timestamp,:version,:event_type,:payload_json)"
                 ),
                 [

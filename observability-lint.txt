@@ -1,41 +1,12 @@
-E501 Line too long (101 > 100)
-   --> apps/api/app/workers/paper_report_enrichment.py:577:101
+E501 Line too long (104 > 100)
+   --> apps/api/app/workers/paper_report_enrichment.py:578:101
     |
-575 |         "turnover_definition": "sum of persisted OPEN.notional and PAIR_OPEN.gross_notional",
 576 |         "time_in_market_definition": (
-577 |             "union of explicitly matched persisted open/close intervals divided by ledger coverage; "
-    |                                                                                                     ^
-578 |             "returns null when unmatched or inconsistent lifecycle events are observed"
+577 |             "union of explicitly matched persisted open/close intervals divided by "
+578 |             "ledger coverage; returns null when unmatched or inconsistent lifecycle events are observed"
+    |                                                                                                     ^^^^
 579 |         ),
+580 |         "historical_max_drawdown_definition": (
     |
 
-I001 [*] Import block is un-sorted or un-formatted
-  --> apps/api/tests/test_paper_report_enrichment.py:1:1
-   |
- 1 | / from __future__ import annotations
- 2 | |
- 3 | | import json
- 4 | | from datetime import UTC, datetime, timedelta
- 5 | | from pathlib import Path
- 6 | |
- 7 | | import pytest
- 8 | | from sqlalchemy import create_engine, text
- 9 | |
-10 | | from app.workers.paper_report_enrichment import enrich_net_liquidation, enrich_observability
-   | |____________________________________________________________________________________________^
-   |
-help: Organize imports
-
-E501 Line too long (106 > 100)
-  --> apps/api/tests/test_paper_report_enrichment.py:94:101
-   |
-92 |             connection.execute(
-93 |                 text(
-94 |                     "INSERT INTO paper_ledger_events(sequence,timestamp,version,event_type,payload_json) "
-   |                                                                                                     ^^^^^^
-95 |                     "VALUES (:sequence,:timestamp,:version,:event_type,:payload_json)"
-96 |                 ),
-   |
-
-Found 3 errors.
-[*] 1 fixable with the `--fix` option.
+Found 1 error.
