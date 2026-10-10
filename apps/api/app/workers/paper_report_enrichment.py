@@ -594,10 +594,16 @@ def _finite_float(value: object) -> float | None:
 
 
 def _int_or_zero(value: object) -> int:
-    try:
-        return max(0, int(value))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return 0
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, (float, str)):
+        try:
+            return max(0, int(value))
+        except (ValueError, OverflowError):
+            return 0
+    return 0
 
 
 def _load_previous_summary(path: Path | None) -> dict[str, Any] | None:
