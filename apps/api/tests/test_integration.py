@@ -151,7 +151,7 @@ def test_validation_error() -> None:
     """Test that POST without required params returns 422."""
     app = create_app(Settings(environment="test"))
     client = TestClient(app)
-    token = create_access_token({"sub": "user-123", "role": "subscriber"}, timedelta(minutes=5))
+    token = create_access_token({"sub": "owner@localhost", "role": "owner"}, timedelta(minutes=5))
     response = client.post(
         "/api/v1/subscription",
         headers={"Authorization": f"Bearer {token}"},
@@ -175,7 +175,7 @@ def test_internal_server_error() -> None:
     """Trigger an unhandled error and verify 500 error envelope."""
     app = create_app(Settings(environment="test"))
     client = TestClient(app, raise_server_exceptions=False)
-    token = create_access_token({"sub": "user-123", "role": "subscriber"}, timedelta(minutes=5))
+    token = create_access_token({"sub": "owner@localhost", "role": "owner"}, timedelta(minutes=5))
     response = client.post(
         "/api/v1/subscription",
         params={"plan": "premium", "user_id": 1},

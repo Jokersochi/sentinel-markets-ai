@@ -1,28 +1,28 @@
 """Subscription management endpoints."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.auth import get_current_user
+from app.api.v1.auth import get_current_owner
 from app.db.session import get_db
 from app.models.subscription import Subscription
 from app.schemas.payments import SubscriptionResponse
 
 router = APIRouter(tags=["subscription"])
 
+OwnerDependency = Annotated[dict[str, Any], Depends(get_current_owner)]
 db_dependency = Depends(get_db)
-auth_dependency = Depends(get_current_user)
 
 
 @router.post("/subscription", response_model=SubscriptionResponse)
 async def create_subscription(
     plan: Literal["free", "starter", "premium"],
     user_id: int,
+    _owner: OwnerDependency,
     db: AsyncSession = db_dependency,
-    _current_user: dict[str, Any] = auth_dependency,
 ) -> SubscriptionResponse:
     """Create a new subscription."""
     subscription = Subscription(user_id=user_id, plan=plan)
@@ -40,8 +40,8 @@ async def create_subscription(
 @router.get("/subscription/{user_id}", response_model=SubscriptionResponse)
 async def get_subscription(
     user_id: int,
+    _owner: OwnerDependency,
     db: AsyncSession = db_dependency,
-    _current_user: dict[str, Any] = auth_dependency,
 ) -> SubscriptionResponse:
     """Get subscription for a user."""
     result = await db.execute(
@@ -63,8 +63,8 @@ async def get_subscription(
 async def update_subscription(
     subscription_id: int,
     status: Literal["active", "canceled", "expired"],
+    _owner: OwnerDependency,
     db: AsyncSession = db_dependency,
-    _current_user: dict[str, Any] = auth_dependency,
 ) -> SubscriptionResponse:
     """Update subscription status."""
     result = await db.execute(

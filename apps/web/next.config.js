@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // No route uses next/image, so do not expose the Image Optimization API.
+  images: {
+    unoptimized: true,
+  },
   turbopack: {
     root: __dirname,
   },

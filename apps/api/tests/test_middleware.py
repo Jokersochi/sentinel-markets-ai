@@ -40,6 +40,17 @@ def test_rate_limit() -> None:
     assert 429 in statuses, f"Expected at least one 429, got statuses: {statuses[:70]}..."
 
 
+def test_rate_limit_is_scoped_to_client_identity() -> None:
+    client = TestClient(create_app(Settings(environment="test")), raise_server_exceptions=False)
+    limited_client = {"X-Real-IP": "198.51.100.10"}
+
+    for _ in range(60):
+        assert client.get("/health", headers=limited_client).status_code == 200
+
+    assert client.get("/health", headers=limited_client).status_code == 429
+    assert client.get("/health", headers={"X-Real-IP": "198.51.100.11"}).status_code == 200
+
+
 def test_auth_rate_limit() -> None:
     client = TestClient(create_app(Settings(environment="test")), raise_server_exceptions=False)
 
@@ -48,7 +59,7 @@ def test_auth_rate_limit() -> None:
         response = client.get("/api/v1/auth/me")
         statuses.append(response.status_code)
 
-    assert 429 in statuses or 401 in statuses, f"Got statuses: {statuses}"
+    assert 429 in statuses, f"Expected a 429 after ten requests, got statuses: {statuses}"
 
 
 def test_security_headers_all() -> None:

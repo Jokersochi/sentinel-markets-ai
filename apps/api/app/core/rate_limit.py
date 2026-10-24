@@ -39,15 +39,25 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._limits: dict[str, tuple[int, int]] = limits or {}
         self._default_limit = default_limit
 
-    def _get_counter(self, key: str) -> _SlidingWindowCounter:
+    def _get_counter(self, key: str, limit_key: str) -> _SlidingWindowCounter:
         if key not in self._counters:
-            max_req, window = self._limits.get(key, self._default_limit)
+            max_req, window = self._limits.get(limit_key, self._default_limit)
             self._counters[key] = _SlidingWindowCounter(max_req, window)
         return self._counters[key]
 
+    @staticmethod
+    def _client_identity(request: Request) -> str:
+        forwarded_address = request.headers.get("X-Real-IP")
+        if forwarded_address:
+            return forwarded_address.strip()
+        if request.client is not None:
+            return request.client.host
+        return "unknown"
+
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        route_key = request.url.path
-        counter = self._get_counter(route_key)
+        route_path = request.url.path
+        route_key = f"{route_path}:{self._client_identity(request)}"
+        counter = self._get_counter(route_key, route_path)
         if not counter.allow():
             return Response(status_code=429, content="Rate limit exceeded")
         return await call_next(request)

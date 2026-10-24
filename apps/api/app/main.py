@@ -75,6 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         RateLimitMiddleware,
         limits={
+            "/api/v1/auth/login": (10, 60),
+            "/auth/login": (10, 60),
             "/api/v1/auth/me": (10, 60),
             "/auth/me": (10, 60),
         },
