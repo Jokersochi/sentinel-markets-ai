@@ -164,6 +164,7 @@ jobs:
           mkdir -p "${PUBLISH_DIR}"
           cp "${PAPER_STATE_DIR}/paper.db" "${PUBLISH_DIR}/paper.db"
           cp "${PAPER_STATE_DIR}/summary.json" "${PUBLISH_DIR}/summary.json"
+          cp apps/web/vercel.json "${PUBLISH_DIR}/vercel.json"
 
           git reset --hard HEAD
           git config user.name "sentinel-paper-bot"
@@ -173,7 +174,10 @@ jobs:
           git clean -fdx >/dev/null 2>&1 || true
           cp "${PUBLISH_DIR}/paper.db" ./paper.db
           cp "${PUBLISH_DIR}/summary.json" ./summary.json
-          git add paper.db summary.json
+          mkdir -p apps/web
+          cp "${PUBLISH_DIR}/vercel.json" ./vercel.json
+          cp "${PUBLISH_DIR}/vercel.json" ./apps/web/vercel.json
+          git add paper.db summary.json vercel.json apps/web/vercel.json
           git commit -m "paper: persist run ${GITHUB_RUN_ID}"
           git push --force origin HEAD:paper-state
 

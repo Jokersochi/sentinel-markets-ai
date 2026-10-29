@@ -109,6 +109,7 @@ jobs:
           PUBLISH_DIR="${RUNNER_TEMP}/paper-market-data-publish"
           mkdir -p "${PUBLISH_DIR}"
           cp "${SNAPSHOT_PATH}" "${PUBLISH_DIR}/market_snapshot.json"
+          cp apps/web/vercel.json "${PUBLISH_DIR}/vercel.json"
 
           git reset --hard HEAD
           git config user.name "sentinel-paper-bot"
@@ -117,7 +118,10 @@ jobs:
           git rm -rf . >/dev/null 2>&1 || true
           git clean -fdx >/dev/null 2>&1 || true
           cp "${PUBLISH_DIR}/market_snapshot.json" ./market_snapshot.json
-          git add market_snapshot.json
+          mkdir -p apps/web
+          cp "${PUBLISH_DIR}/vercel.json" ./vercel.json
+          cp "${PUBLISH_DIR}/vercel.json" ./apps/web/vercel.json
+          git add market_snapshot.json vercel.json apps/web/vercel.json
           git commit -m "paper data: refresh Alpaca IEX snapshot ${GITHUB_RUN_ID}"
           git push --force origin HEAD:paper-market-data
 
