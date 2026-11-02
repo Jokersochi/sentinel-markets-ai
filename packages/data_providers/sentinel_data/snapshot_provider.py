@@ -107,7 +107,9 @@ class SnapshotEquityProvider:
             source = "market_snapshot"
         bar_status = (
             equity_bar_session_status(
-                observed_at=timestamp, day_bar_at=day_bar_at, previous_day_bar_at=previous_day_bar_at
+                observed_at=timestamp,
+                day_bar_at=day_bar_at,
+                previous_day_bar_at=previous_day_bar_at,
             )
             if source.startswith("alpaca_iex")
             else "verified"
