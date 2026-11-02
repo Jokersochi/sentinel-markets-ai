@@ -9,8 +9,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from zoneinfo import ZoneInfo
 from typing import Literal, Protocol
+from zoneinfo import ZoneInfo
 
 AssetClass = Literal["crypto", "stock", "etf", "forex", "commodity", "unknown"]
 SessionState = Literal["open", "closed", "continuous", "unknown"]
@@ -167,9 +167,11 @@ def equity_bar_session_status(
     earlier to accommodate weekends and exchange holidays.
     """
     session_day = _as_utc(observed_at).astimezone(_EQUITY_TIMEZONE).date()
-    if day_bar_at is not None:
-        if _as_utc(day_bar_at).astimezone(_EQUITY_TIMEZONE).date() != session_day:
-            return "invalid"
+    if (
+        day_bar_at is not None
+        and _as_utc(day_bar_at).astimezone(_EQUITY_TIMEZONE).date() != session_day
+    ):
+        return "invalid"
     if previous_day_bar_at is not None:
         previous_day = _as_utc(previous_day_bar_at).astimezone(_EQUITY_TIMEZONE).date()
         gap = (session_day - previous_day).days
