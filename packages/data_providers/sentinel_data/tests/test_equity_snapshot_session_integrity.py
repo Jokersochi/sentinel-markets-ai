@@ -43,8 +43,13 @@ def test_provider_neutral_snapshot_forbids_zero_optional_prices() -> None:
 
 def test_equity_bar_session_dates_are_verified_or_degraded() -> None:
     status = market_snapshot.equity_bar_session_status
-    assert status(observed_at=NOW, day_bar_at=DAY_START, previous_day_bar_at=PREVIOUS_START) == "verified"
-    assert status(observed_at=NOW, day_bar_at=None, previous_day_bar_at=PREVIOUS_START) == "unverified"
+    assert (
+        status(observed_at=NOW, day_bar_at=DAY_START, previous_day_bar_at=PREVIOUS_START)
+        == "verified"
+    )
+    assert (
+        status(observed_at=NOW, day_bar_at=None, previous_day_bar_at=PREVIOUS_START) == "unverified"
+    )
     assert (
         status(
             observed_at=NOW,
@@ -70,19 +75,28 @@ def _mock_collector_response(
                 "snapshots": {
                     "SPY": {
                         "latestQuote": {
-                            "bp": 500.0, "ap": 500.1, "bs": 100, "as": 100, "t": NOW.isoformat(),
+                            "bp": 500.0,
+                            "ap": 500.1,
+                            "bs": 100,
+                            "as": 100,
+                            "t": NOW.isoformat(),
                         },
                         "latestTrade": {"p": 500.05, "t": last_trade_at.isoformat()},
                         "dailyBar": {
-                            "o": 498.0, "h": 501.0, "l": 497.0, "c": 500.05,
-                            "v": 1000, "vw": 499.0,
+                            "o": 498.0,
+                            "h": 501.0,
+                            "l": 497.0,
+                            "c": 500.05,
+                            "v": 1000,
+                            "vw": 499.0,
                             **({"t": day_bar_at.isoformat()} if day_bar_at is not None else {}),
                         },
                         "prevDailyBar": {
                             "c": 490.0,
                             **(
                                 {"t": previous_day_bar_at.isoformat()}
-                                if previous_day_bar_at is not None else {}
+                                if previous_day_bar_at is not None
+                                else {}
                             ),
                         },
                     }
