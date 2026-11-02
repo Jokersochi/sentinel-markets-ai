@@ -41,16 +41,15 @@ async def get_validated_snapshot(
     )
     try:
         snapshot: MarketSnapshot = await provider.get_snapshot(normalized)
-        if expected_class != snapshot.asset_class:
-            # Alpaca IEX does not supply stock-versus-ETF taxonomy; allow unknown
-            # only for slash-free equity tickers from that trusted source.
-            if not (
-                expected_class in ("stock", "etf")
-                and snapshot.asset_class == "unknown"
-                and snapshot.source.startswith("alpaca_iex")
-                and "/" not in normalized
-            ):
-                raise ValueError("snapshot asset class mismatch")
+        # Alpaca IEX does not supply stock-versus-ETF taxonomy; allow unknown
+        # only for slash-free equity tickers from that trusted source.
+        if expected_class != snapshot.asset_class and not (
+            expected_class in ("stock", "etf")
+            and snapshot.asset_class == "unknown"
+            and snapshot.source.startswith("alpaca_iex")
+            and "/" not in normalized
+        ):
+            raise ValueError("snapshot asset class mismatch")
         if expected_class != "crypto" and snapshot.session_state != "open":
             raise ValueError("equity market is closed")
         return from_market_snapshot(snapshot)
