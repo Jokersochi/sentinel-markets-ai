@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 import pytest
 from app.api.v1.router import api_router
 from app.services.paper_stats import _build_strategy_status
-from fastapi.routing import APIRoute
 
 
 def test_paper_status_marks_open_position_to_latest_executable_price() -> None:
@@ -35,5 +34,5 @@ def test_paper_status_marks_open_position_to_latest_executable_price() -> None:
 
 
 def test_paper_status_route_is_registered() -> None:
-    registered = {route.path for route in api_router.routes if isinstance(route, APIRoute)}
+    registered = {route.path for route in api_router.routes}
     assert "/paper/status" in registered, f"Registered API paths: {sorted(registered)}"
