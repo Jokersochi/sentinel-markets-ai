@@ -9,11 +9,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 from typing import Literal, Protocol
 
 AssetClass = Literal["crypto", "stock", "etf", "forex", "commodity", "unknown"]
 SessionState = Literal["open", "closed", "continuous", "unknown"]
 SnapshotQuality = Literal["high", "medium", "low"]
+EquityBarSessionStatus = Literal["verified", "unverified", "invalid"]
+_EQUITY_TIMEZONE = ZoneInfo("America/New_York")
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +43,8 @@ class MarketSnapshot:
     day_volume: float | None = None
     day_vwap: float | None = None
     previous_close: float | None = None
+    day_bar_at: datetime | None = None
+    previous_day_bar_at: datetime | None = None
     quality: SnapshotQuality = "low"
     quality_issues: tuple[str, ...] = ()
 
@@ -59,21 +64,31 @@ class MarketSnapshot:
         for field, value in (
             ("bid_size", self.bid_size),
             ("ask_size", self.ask_size),
+            ("day_volume", self.day_volume),
+        ):
+            if value is not None and (not math.isfinite(value) or value < 0):
+                raise ValueError(f"{field} must be finite and non-negative when supplied")
+        for field, value in (
             ("last_trade_price", self.last_trade_price),
             ("day_open", self.day_open),
             ("day_high", self.day_high),
             ("day_low", self.day_low),
             ("day_close", self.day_close),
-            ("day_volume", self.day_volume),
             ("day_vwap", self.day_vwap),
             ("previous_close", self.previous_close),
         ):
-            if value is not None and (not math.isfinite(value) or value < 0):
-                raise ValueError(f"{field} must be finite and non-negative when supplied")
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError(f"{field} must be finite and positive when supplied")
         if self.change_percent_24h is not None and not math.isfinite(self.change_percent_24h):
             raise ValueError("change_percent_24h must be finite when supplied")
         if self.last_trade_at is not None:
             _require_aware(self.last_trade_at, field="last_trade_at")
+            if (self.observed_at - self.last_trade_at).total_seconds() < -60:
+                raise ValueError("last_trade_at is too far in the future")
+        if self.day_bar_at is not None:
+            _require_aware(self.day_bar_at, field="day_bar_at")
+        if self.previous_day_bar_at is not None:
+            _require_aware(self.previous_day_bar_at, field="previous_day_bar_at")
         if self.day_high is not None and self.day_low is not None:
             if self.day_high < self.day_low:
                 raise ValueError("day_high must not be below day_low")
@@ -137,6 +152,32 @@ def structural_quality(
     else:
         quality = "low"
     return quality, tuple(issues)
+
+
+def equity_bar_session_status(
+    *,
+    observed_at: datetime,
+    day_bar_at: datetime | None,
+    previous_day_bar_at: datetime | None,
+) -> EquityBarSessionStatus:
+    """Check market-day provenance without guessing exchange holiday calendars.
+
+    A missing bar timestamp is unverified rather than fabricated. A dated bar from
+    the wrong session is invalid; a previous bar may be up to seven calendar days
+    earlier to accommodate weekends and exchange holidays.
+    """
+    session_day = _as_utc(observed_at).astimezone(_EQUITY_TIMEZONE).date()
+    if day_bar_at is not None:
+        if _as_utc(day_bar_at).astimezone(_EQUITY_TIMEZONE).date() != session_day:
+            return "invalid"
+    if previous_day_bar_at is not None:
+        previous_day = _as_utc(previous_day_bar_at).astimezone(_EQUITY_TIMEZONE).date()
+        gap = (session_day - previous_day).days
+        if gap < 1 or gap > 7:
+            return "invalid"
+    if day_bar_at is None or previous_day_bar_at is None:
+        return "unverified"
+    return "verified"
 
 
 def _require_aware(value: datetime, *, field: str) -> None:
