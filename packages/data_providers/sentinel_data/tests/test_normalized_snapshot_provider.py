@@ -1,6 +1,7 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
@@ -9,6 +10,9 @@ from sentinel_data.snapshot_provider import SnapshotEquityProvider
 @pytest.mark.asyncio
 async def test_snapshot_provider_exposes_rich_normalized_observation(tmp_path: Path) -> None:
     observed_at = datetime.now(UTC)
+    session_start = observed_at.astimezone(ZoneInfo("America/New_York")).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     path = tmp_path / "market_snapshot.json"
     path.write_text(
         json.dumps(
@@ -35,6 +39,10 @@ async def test_snapshot_provider_exposes_rich_normalized_observation(tmp_path: P
                         "day_volume": 1_000_000.0,
                         "day_vwap": 498.5,
                         "previous_close": 490.0,
+                        "day_bar_timestamp": session_start.isoformat(),
+                        "previous_day_bar_timestamp": (
+                            session_start - timedelta(days=1)
+                        ).isoformat(),
                     }
                 },
             }
