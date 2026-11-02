@@ -51,7 +51,10 @@ def upgrade() -> None:
         if present and present != expected:
             raise RuntimeError("Partial PAPER schema detected; reconcile from a backup first")
     if not (existing & RUNTIME_TABLES):
-        runtime_revision = ScriptDirectory.from_config(op.get_context().config).get_revision("002")
+        config = op.get_context().config
+        if config is None:
+            raise RuntimeError("Alembic configuration is missing")
+        runtime_revision = ScriptDirectory.from_config(config).get_revision("002")
         if runtime_revision is None:
             raise RuntimeError("Upstream PAPER runtime migration 002 is unavailable")
         runtime_revision.module.upgrade()
