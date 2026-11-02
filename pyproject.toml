@@ -68,6 +68,7 @@ line-length = 100
 target-version = "py312"
 exclude = [
   ".git",
+  ".claude",
   ".minimax",
   ".mypy_cache",
   ".pytest_cache",
