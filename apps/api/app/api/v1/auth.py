@@ -22,6 +22,8 @@ __all__ = [
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
+
+
 class _OwnerPasswordContext:
     """Verify existing passlib bcrypt hashes without passlib/bcrypt-5 backend probing."""
 
