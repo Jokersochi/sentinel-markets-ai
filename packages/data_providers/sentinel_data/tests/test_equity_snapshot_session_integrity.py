@@ -27,17 +27,20 @@ def test_provider_neutral_snapshot_forbids_zero_optional_prices() -> None:
         bid=500.0,
         ask=500.1,
     )
-    for field in (
-        "last_trade_price",
-        "day_open",
-        "day_high",
-        "day_low",
-        "day_close",
-        "day_vwap",
-        "previous_close",
-    ):
-        with pytest.raises(ValueError, match="must be finite and positive"):
-            replace(valid, **{field: 0.0})
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, last_trade_price=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, day_open=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, day_high=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, day_low=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, day_close=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, day_vwap=0.0)
+    with pytest.raises(ValueError, match="must be finite and positive"):
+        replace(valid, previous_close=0.0)
     assert replace(valid, bid_size=0.0, ask_size=0.0, day_volume=0.0).bid_size == 0.0
 
 
