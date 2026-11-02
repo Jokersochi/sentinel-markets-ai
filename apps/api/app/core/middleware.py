@@ -1,12 +1,16 @@
-"""Security, correlation ID, and request-size middleware."""
+"""Security, correlation ID, request-size, and logging middleware."""
 
 from __future__ import annotations
 
+import time
 import uuid
 from typing import Any
 
+import structlog
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+logger = structlog.get_logger(__name__)
 
 
 class CorrelationIdMiddleware(BaseHTTPMiddleware):
@@ -17,6 +21,24 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         request.state.correlation_id = correlation_id
         response = await call_next(request)
         response.headers["X-Correlation-ID"] = correlation_id
+        return response
+
+
+class RequestLoggingMiddleware(BaseHTTPMiddleware):
+    """Middleware to log every request with method, path, status, and duration."""
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        start = time.monotonic()
+        response = await call_next(request)
+        duration = time.monotonic() - start
+        logger.info(
+            "request",
+            method=request.method,
+            path=request.url.path,
+            status=response.status_code,
+            duration_ms=round(duration * 1000),
+            correlation_id=getattr(request.state, "correlation_id", None),
+        )
         return response
 
 
@@ -44,4 +66,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["Content-Security-Policy"] = "default-src 'self'"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         return response

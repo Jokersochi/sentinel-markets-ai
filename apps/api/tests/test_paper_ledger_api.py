@@ -1,5 +1,6 @@
 """Read-only paper Trust Ledger API tests."""
 
+from app.core.security import create_access_token
 from app.models.paper_ledger import paper_ledger_events
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,8 +42,23 @@ async def seed_ledger(db_session: AsyncSession) -> None:
     await db_session.flush()
 
 
+def owner_headers() -> dict[str, str]:
+    token = create_access_token({"sub": "owner@localhost", "role": "owner"})
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def test_paper_runtime_routes_require_owner(async_client: AsyncClient) -> None:
+    for route in ("/paper/status", "/paper/ledger", "/paper/account/ledger"):
+        assert (await async_client.get(f"/api/v1{route}")).status_code == 401
+        token = create_access_token({"sub": "other", "role": "subscriber"})
+        response = await async_client.get(
+            f"/api/v1{route}", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 403
+
+
 async def test_empty_paper_ledger_is_honest_empty_state(async_client: AsyncClient) -> None:
-    response = await async_client.get("/api/v1/paper/ledger")
+    response = await async_client.get("/api/v1/paper/ledger", headers=owner_headers())
 
     assert response.status_code == 200
     assert response.json() == {
@@ -60,7 +76,7 @@ async def test_paper_ledger_returns_exact_persisted_evidence_newest_first(
 ) -> None:
     await seed_ledger(db_session)
 
-    response = await async_client.get("/api/v1/paper/ledger?limit=2")
+    response = await async_client.get("/api/v1/paper/ledger?limit=2", headers=owner_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -80,7 +96,9 @@ async def test_paper_ledger_pagination_preserves_sequence_boundary(
 ) -> None:
     await seed_ledger(db_session)
 
-    response = await async_client.get("/api/v1/paper/ledger?limit=2&before_sequence=2")
+    response = await async_client.get(
+        "/api/v1/paper/ledger?limit=2&before_sequence=2", headers=owner_headers()
+    )
 
     assert response.status_code == 200
     body = response.json()
@@ -91,6 +109,6 @@ async def test_paper_ledger_pagination_preserves_sequence_boundary(
 
 
 async def test_paper_ledger_enforces_bounded_page_size(async_client: AsyncClient) -> None:
-    response = await async_client.get("/api/v1/paper/ledger?limit=101")
+    response = await async_client.get("/api/v1/paper/ledger?limit=101", headers=owner_headers())
 
     assert response.status_code == 422

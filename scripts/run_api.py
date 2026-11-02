@@ -7,9 +7,11 @@ from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
 import uvicorn
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPORT_PATHS = [
+    ROOT,
     ROOT / "apps" / "api",
     ROOT / "apps" / "bot",
     ROOT / "packages" / "agents",
@@ -27,6 +29,7 @@ def parse_args() -> Namespace:
 
 def main() -> None:
     args = parse_args()
+    load_dotenv(ROOT / ".env", override=False)
 
     for path in reversed(IMPORT_PATHS):
         sys.path.insert(0, str(path))

@@ -37,6 +37,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=resolved_settings.version,
         debug=resolved_settings.debug,
         description="Backend foundation for Sentinel Markets AI.",
+        contact={
+            "name": "Sentinel Markets",
+            "url": "https://sentinelmarkets.ai",
+        },
+        license_info={
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+        },
+        servers=[
+            {"url": "https://sentinelmarkets.ai", "description": "Production"},
+            {"url": "http://localhost:8000", "description": "Local development"},
+        ],
         lifespan=lifespan,
     )
     app.state.settings = resolved_settings
@@ -52,17 +64,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from app.core.middleware import (
         CorrelationIdMiddleware,
+        RequestLoggingMiddleware,
         RequestSizeLimitMiddleware,
         SecurityHeadersMiddleware,
     )
     from app.core.rate_limit import RateLimitMiddleware
 
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         RateLimitMiddleware,
         limits={
+            "/api/v1/auth/login": (10, 60),
+            "/auth/login": (10, 60),
             "/api/v1/auth/me": (10, 60),
             "/auth/me": (10, 60),
         },

@@ -1,39 +1,50 @@
-# TEST_STRATEGY
+# Sentinel Markets AI — test strategy
 
-## Tests Executed
+## Release gate
 
-- `uv run pytest`
+Run from the repository root on Windows:
 
-## Current Result
+```powershell
+py -m ruff format --check --no-cache .
+py -m ruff check --no-cache .
+py -m mypy apps/api apps/bot apps/worker packages --no-incremental
+py -m pytest
+py -m pip_audit .
+```
 
-- `40 passed, 1 failed` before the QA fix.
-- Failure was in `apps/api/tests/test_integration.py::test_auth_me_with_valid_token`.
-- Root cause: `/api/v1/auth/me` returned the raw decoded JWT payload including `exp`, while the test and API contract expected only user-facing claims.
-- Status after fix: endpoint now returns only `sub` and `role`.
+Run from `apps/web` while the local API and dashboard are available:
 
-## Covered Flows
+```powershell
+npm run lint
+npm run build
+$env:E2E_OWNER_EMAIL='owner@localhost'
+$env:E2E_OWNER_PASSWORD='<local owner password>'
+npm run test:e2e
+npm audit --audit-level=high
+```
 
-- API health and dependency readiness endpoints.
-- Demo market brief, price lookup, and symbol analysis flows.
-- Bot message, config, handler, and API client behaviors.
-- Shared agent and data provider package tests.
-- Auth guard flow for `/api/v1/auth/me` with and without token.
+## Verified baseline — 2026-08-12
 
-## Risks Covered
+- Python: **176 passed**; Ruff and strict mypy clean.
+- Web: strict TypeScript and Next.js production build pass.
+- Browser: desktop Chrome and Pixel 7 owner-login/dashboard/axe flow pass; desktop warm-load
+  performance budget is below 5 seconds.
+- Dependency audit: pip-audit and npm audit report zero known vulnerabilities.
+- Paper coverage: execution 93% lines / 80.56% branches; risk 100% / 100%; ledger 95% / 100%.
 
-- Auth response shape regression for Telegram/API consumers.
-- Basic API availability regressions across health and market routes.
-- Bot integration regressions in outbound API calls and message formatting.
+## Critical behavior covered
 
-## Gaps
+- Exact `$99.99/$100` daily-stop and `$149.99/$150` drawdown boundaries.
+- `$200` position allowed, `$200.01` and fourth position rejected.
+- Reduce-only SELL after stops; no short, leverage or non-PAPER execution mode.
+- Server quote validation, stale/unavailable data rejection and order idempotency conflicts.
+- Atomic order/fill/FIFO/ledger/reconciliation and rollback on ledger failure.
+- Winning, losing and zero-cost FIFO round trips, virtual commission and slippage.
+- Owner JWT 401/403 behavior, internal pilot token and worker idempotency.
+- Fail-closed Price/News/Macro/Risk/Synthesis evidence: missing, demo or stale data is HOLD.
+- PostgreSQL/SQLite Alembic upgrade/downgrade smoke and immutable audit triggers.
+- Desktop/mobile WCAG axe scan, keyboard-accessible responsive position table and PAPER-only UI.
 
-- No coverage report is generated in the current local command set.
-- No browser or end-to-end Telegram flow automation yet.
-- Dependency-backed integration checks still allow degraded `503` states.
-
-## Verification Commands
-
-- `uv sync --dev --no-install-project`
-- `uv run pytest`
-- `uv run ruff check .`
-- `uv run mypy apps/api apps/bot packages`
+Docker image builds remain an environment gate when Docker Desktop is unavailable. Compose parsing
+is still checked, but a successful `docker compose config` is not a substitute for image/runtime
+verification.

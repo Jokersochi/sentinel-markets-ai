@@ -1,0 +1,5 @@
+# Certificates are provisioned by the deployment environment and must never be committed.
+*.crt
+*.key
+*.pem
+*.csr

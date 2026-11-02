@@ -14,7 +14,9 @@ class BotSettings(BaseSettings):
     """Settings for the Telegram bot runtime."""
 
     telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
+    telegram_owner_id: int | None = Field(default=None, validation_alias="TELEGRAM_OWNER_ID")
     api_base_url: str = Field(default="http://localhost:8000", validation_alias="API_BASE_URL")
+    owner_api_token: str | None = Field(default=None, validation_alias="OWNER_API_TOKEN")
     request_timeout_seconds: float = Field(default=10.0, validation_alias="BOT_API_TIMEOUT_SECONDS")
 
     model_config = SettingsConfigDict(

@@ -5,6 +5,7 @@ from app.schemas.base import BaseSchema
 __all__ = [
     "HealthResponse",
     "HealthDetailResponse",
+    "HealthReadinessResponse",
 ]
 
 
@@ -18,3 +19,12 @@ class HealthResponse(BaseSchema):
 class HealthDetailResponse(BaseSchema):
     status: str
     detail: str
+
+
+class HealthReadinessResponse(BaseSchema):
+    status: str
+    database: str
+    redis: str
+    worker: str
+    trading_mode: str = "paper"
+    real_trading_allowed: bool = False

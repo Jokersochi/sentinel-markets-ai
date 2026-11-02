@@ -33,10 +33,14 @@ def test_bot_settings_normalize_api_base_url_and_token() -> None:
     settings = build_settings(
         telegram_bot_token=" token ",
         api_base_url=" http://localhost:8000/ ",
+        telegram_owner_id=123456,
+        owner_api_token="owner-jwt",
     )
 
     assert settings.api_base_url == "http://localhost:8000"
     assert settings.require_telegram_token() == "token"
+    assert settings.telegram_owner_id == 123456
+    assert settings.owner_api_token == "owner-jwt"
 
 
 def test_bot_settings_reject_empty_api_base_url() -> None:

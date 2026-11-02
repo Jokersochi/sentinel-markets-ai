@@ -111,7 +111,7 @@ async def test_subscription_management_rejects_non_admin(async_client: AsyncClie
     assert update_response.status_code == 403
 
 
-async def test_admin_can_create_subscription_for_bound_user(
+async def test_owner_can_create_subscription_for_bound_user(
     async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
@@ -121,7 +121,7 @@ async def test_admin_can_create_subscription_for_bound_user(
 
     created = await async_client.post(
         f"/api/v1/subscription?plan=premium&user_id={user.id}",
-        headers=auth_headers("admin-subject", role="admin"),
+        headers=auth_headers("owner@localhost", role="owner"),
     )
     entitlement = await async_client.get(
         "/api/v1/entitlements",

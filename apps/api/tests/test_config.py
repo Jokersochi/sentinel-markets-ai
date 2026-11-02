@@ -1,4 +1,7 @@
+from decimal import Decimal
+
 from app.core.config import Settings
+from pydantic import ValidationError
 from pytest import MonkeyPatch, raises
 
 
@@ -53,6 +56,37 @@ def test_settings_database_url_default() -> None:
 def test_settings_debug_default() -> None:
     settings = Settings(environment="test")
     assert settings.debug is False
+
+
+def test_paper_aggressive_1000_defaults() -> None:
+    settings = Settings(environment="test")
+
+    assert settings.trading_mode == "paper"
+    assert settings.paper_profile == "PAPER_AGGRESSIVE_1000"
+    assert settings.paper_initial_capital_usd == Decimal("1000")
+    assert settings.paper_daily_stop_usd == Decimal("100")
+    assert settings.paper_max_drawdown_usd == Decimal("150")
+    assert settings.paper_max_position_percent == Decimal("20")
+    assert settings.paper_max_open_positions == 3
+
+
+def test_non_paper_trading_mode_is_rejected() -> None:
+    with raises(ValidationError):
+        Settings.model_validate({"environment": "test", "trading_mode": "live"})
+
+
+def test_inconsistent_paper_limits_are_rejected() -> None:
+    with raises(ValidationError, match="daily stop cannot exceed maximum drawdown"):
+        Settings(
+            environment="test",
+            paper_daily_stop_usd=Decimal("200"),
+            paper_max_drawdown_usd=Decimal("150"),
+        )
+
+
+def test_production_requires_owner_secrets() -> None:
+    with raises(ValidationError, match="SECRET_KEY must be configured"):
+        Settings(environment="production")
 
 
 def test_posthog_is_disabled_by_default() -> None:

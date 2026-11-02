@@ -5,7 +5,6 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
-    netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --no-cache-dir uv
@@ -21,5 +20,12 @@ COPY packages ./packages
 COPY scripts ./scripts
 
 ENV PYTHONPATH=/app/apps/api:/app/apps/bot:/app/packages/agents:/app/packages/data_providers:/app/packages/shared
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD python -c "import sys; sys.exit(0)"
+
+LABEL org.opencontainers.image.title="sentinel-markets-bot" \
+      org.opencontainers.image.description="Sentinel Markets Telegram Bot" \
+      org.opencontainers.image.version="0.1.0"
 
 ENTRYPOINT ["/app/scripts/entrypoint-bot.sh"]

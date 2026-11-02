@@ -1,13 +1,54 @@
 """System health endpoints."""
 
-from fastapi import APIRouter, Request
+import redis.asyncio as aioredis
+from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import text
 
 from app.core.config import Settings
 from app.db.session import async_session
-from app.schemas.health import HealthDetailResponse, HealthResponse
+from app.schemas.health import HealthDetailResponse, HealthReadinessResponse, HealthResponse
 
 router = APIRouter(tags=["system"])
+
+
+@router.get("/health/ready", response_model=HealthReadinessResponse)
+async def health_ready(request: Request, response: Response) -> HealthReadinessResponse:
+    """Fail closed when persistence, coordination or the production worker is unavailable."""
+    settings = request.app.state.settings
+    database_status = "ready"
+    redis_status = "ready"
+    worker_status = "offline"
+    try:
+        async with async_session() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        database_status = "unavailable"
+
+    client = aioredis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+    try:
+        await client.ping()
+        worker_status = (
+            "ready" if await client.exists("sentinel:paper-worker:heartbeat") else "offline"
+        )
+    except Exception:
+        redis_status = "unavailable"
+    finally:
+        await client.aclose()
+
+    worker_required = settings.environment in {"staging", "production"}
+    ready = (
+        database_status == "ready"
+        and redis_status == "ready"
+        and (not worker_required or worker_status == "ready")
+    )
+    if not ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return HealthReadinessResponse(
+        status="ready" if ready else "not_ready",
+        database=database_status,
+        redis=redis_status,
+        worker=worker_status,
+    )
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -37,13 +78,13 @@ async def health_db() -> HealthDetailResponse:
 @router.get("/health/redis", response_model=HealthDetailResponse)
 async def health_redis(request: Request) -> HealthDetailResponse:
     """Check Redis connectivity."""
-    import redis.asyncio as aioredis
-
     from app.core.config import get_settings
 
     settings = get_settings()
     try:
-        client = aioredis.from_url(url=settings.redis_url)  # type: ignore[no-untyped-call]
+        client = aioredis.Redis.from_url(
+            settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+        )
         await client.ping()
         await client.aclose()
         return HealthDetailResponse(status="ok", detail="redis connection successful")
