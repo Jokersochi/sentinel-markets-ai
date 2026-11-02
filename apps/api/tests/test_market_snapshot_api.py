@@ -10,6 +10,7 @@ import pytest
 from app.core.security import create_access_token
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sentinel_data.snapshot_provider import SnapshotEquityProvider
 
 
 def _headers() -> dict[str, str]:
@@ -71,6 +72,8 @@ async def test_snapshot_returns_only_validated_current_observation(
     path = tmp_path / "validated.json"
     _write_snapshot(path, observed_at=datetime.now(UTC))
     test_app.state.settings.paper_equity_snapshot_path = str(path)
+    direct = await SnapshotEquityProvider(path).get_snapshot("SPY")
+    assert direct.symbol == "SPY"
 
     result = await async_client.get("/api/v1/snapshot/SPY", headers=_headers())
     assert result.status_code == 200, result.text
