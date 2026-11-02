@@ -79,7 +79,7 @@ export default function Dashboard() {
                   </p>
                 </>
               ) : (
-                <p role="status" style={{ color: '#fbbf24' }}>Verified data unavailable</p>
+                <p role="status" style={{ color: '#fbbf24' }}>Market data unavailable</p>
               )}
             </div>
           ))}
