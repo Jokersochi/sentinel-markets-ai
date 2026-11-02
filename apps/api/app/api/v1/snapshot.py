@@ -6,12 +6,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sentinel_data.market_snapshot import MarketSnapshot
+from sentinel_data.mock import UnknownSymbolError
 from sentinel_data.snapshot_provider import SnapshotEquityProvider
 
 from app.api.v1.auth import get_current_subject
 from app.schemas.snapshot import ValidatedMarketSnapshotResponse, from_market_snapshot
 from app.services.market_analysis import asset_type_for_symbol
-from sentinel_data.mock import UnknownSymbolError
 
 router = APIRouter(tags=["market-snapshot"])
 
