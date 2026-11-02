@@ -4,9 +4,9 @@ import hmac
 from datetime import timedelta
 from typing import Any
 
+import bcrypt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from passlib.context import CryptContext
 
 from app.core.config import Settings
 from app.core.security import create_access_token, decode_token
@@ -22,7 +22,28 @@ __all__ = [
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
-password_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+class _OwnerPasswordContext:
+    """Verify existing passlib bcrypt hashes without passlib/bcrypt-5 backend probing."""
+
+    @staticmethod
+    def hash(password: str) -> str:
+        raw = password.encode("utf-8")
+        if len(raw) > 72:
+            raise ValueError("bcrypt passwords must be at most 72 UTF-8 bytes")
+        return bcrypt.hashpw(raw, bcrypt.gensalt()).decode("ascii")
+
+    @staticmethod
+    def verify(password: str, hashed: str) -> bool:
+        raw = password.encode("utf-8")
+        if len(raw) > 72:
+            return False
+        try:
+            return bcrypt.checkpw(raw, hashed.encode("ascii"))
+        except (ValueError, UnicodeEncodeError):
+            return False
+
+
+password_context = _OwnerPasswordContext()
 
 
 @router.post("/auth/login", response_model=TokenResponse)
