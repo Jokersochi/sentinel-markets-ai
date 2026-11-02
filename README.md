@@ -92,9 +92,9 @@ npm run dev
 ### Market Data
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/brief` | Market brief with macro context |
-| GET | `/api/v1/analyze/{symbol}` | AI analysis for a symbol |
-| GET | `/api/v1/price/{symbol}` | Real-time price quote |
+| GET | `/api/v1/brief` | Market brief with explicit fixture/current freshness metadata |
+| GET | `/api/v1/analyze/{symbol}` | Symbol analysis with explicit provenance/freshness metadata |
+| GET | `/api/v1/price/{symbol}` | Timestamped provider-backed price quote for supported symbols |
 
 ### Authentication
 | Method | Path | Description |
@@ -109,24 +109,27 @@ npm run dev
 | GET | `/api/v1/paper/risk` | Server-enforced `$100/$150/$200/3` limits and kill switches |
 | POST | `/api/v1/paper/orders` | Atomic PAPER-only order, FIFO, ledger and reconciliation |
 | GET | `/api/v1/paper/statistics` | Fill/mark-derived P&L and drawdown after virtual costs |
-| GET | `/api/v1/paper/ledger` | Immutable double-entry hash chain |
+| GET | `/api/v1/paper/account/ledger` | Immutable double-entry hash chain |
 | GET | `/api/v1/paper/reconciliation` | Latest cash/ledger/fill verification |
 | GET | `/api/v1/pilot` | Owner-visible pilot attempts and evidence |
 | POST | `/api/v1/pilot/run` | Owner manual test or internal scheduled worker run |
 | GET | `/api/v1/system/status` | Paper lock and worker heartbeat |
 
 ### Subscriptions
+### Subscriptions and entitlements
+
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/subscription` | Create subscription |
-| GET | `/api/v1/subscription/{user_id}` | Get user subscription |
-| PUT | `/api/v1/subscription/{id}` | Update subscription status |
+| GET | `/api/v1/entitlements` | Current subject's server-authoritative feature access |
+| POST | `/api/v1/subscription` | Create subscription (admin only) |
+| GET | `/api/v1/subscription/{user_id}` | Get user subscription (admin only) |
+| PUT | `/api/v1/subscription/{id}` | Update subscription status (admin only) |
 
 ### Payments
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/payments/webhook` | YooKassa webhook |
-| POST | `/api/v1/payments/create` | Create payment |
+| POST | `/api/v1/payments/webhook` | Disabled/fail-closed until provider webhook handling is verified |
+| POST | `/api/v1/payments/create` | Authenticated but disabled/fail-closed; never fabricates checkout URLs |
 
 ### Monitoring
 | Method | Path | Description |
@@ -168,7 +171,8 @@ Key groups (see `.env.example` for full list):
 | Worker | `PILOT_INTERNAL_TOKEN`, `PILOT_API_BASE_URL`, `PILOT_TIMEZONE` |
 | LLMs | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` |
 | Data | Twelve Data, CoinGecko, Finnhub, FRED, Alpha Vantage keys |
-| Payments | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` |
+| Payments | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` (reserved; payment endpoints remain disabled until verified integration) |
+| Analytics | `POSTHOG_ENABLED`, `POSTHOG_PROJECT_API_KEY`, `POSTHOG_HOST` (disabled by default) |
 | Secrets | `VAULT_ADDR`, `VAULT_TOKEN` (optional Vault integration) |
 
 ## Secrets Management
@@ -181,9 +185,11 @@ Secrets are resolved in priority order:
 - **Telegram Bot**: ✅ Owner-only `/paper`, `/risk`, `/pilot`, `/stats`, `/brief`, `/analyze`; no order commands
 - **Web Dashboard**: ✅ API-backed owner login, PAPER-ticket, risk/statistics/audit views, mobile WCAG checks
 - **Pilot Worker**: ✅ Moscow schedule, Redis NX lock and heartbeat; unavailable live evidence produces HOLD
-- **Payments**: ✅ YooKassa integration with webhook signature verification
+- **Additional API surfaces**: read-only paper runtime status/ledger, watchlist, entitlements, and provenance-aware analysis.
+- **Payments**: ⛔ Fail-closed; real provider API/webhook integration is not yet enabled
+
 - **Monitoring**: ✅ Structured logging, Prometheus metrics, correlation IDs
-- **Security**: ✅ Rate limiting, request size limits, security headers
+- **Security**: ✅ Rate limiting, request size limits, security headers, client security boundary
 - **CI/CD**: ✅ GitHub Actions with staging, production, and rollback
 
 Real trading remains disabled regardless of P&L. After at least 30 valid paper sessions and 15

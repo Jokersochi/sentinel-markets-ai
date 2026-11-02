@@ -60,7 +60,7 @@ async def system_status(
     if not isinstance(settings, Settings):
         settings = Settings()
     heartbeat: dict[str, str] = {}
-    client = aioredis.from_url(settings.redis_url)
+    client = aioredis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
     try:
         heartbeat = _decode_heartbeat(await client.hgetall("sentinel:paper-worker:heartbeat"))
     except Exception:

@@ -3,11 +3,55 @@ name: Deploy Staging
 on:
   push:
     branches: ["develop"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  preflight:
+    name: Check Staging Configuration
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Check required deployment secrets
+        id: check
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+        run: |
+          missing=""
+          for name in DOCKER_USERNAME DOCKER_PASSWORD STAGING_HOST STAGING_USER STAGING_SSH_KEY STAGING_API_URL; do
+            if [ -z "$(printenv "$name")" ]; then
+              missing="${missing}${name} "
+            fi
+          done
+
+          if [ -n "$missing" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Staging deployment is not configured. Missing secrets: $missing"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deployment-not-configured:
+    name: Staging Not Configured
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: ${{ needs.preflight.outputs.configured != 'true' }}
+    steps:
+      - run: echo "Staging deployment is skipped until the required deployment secrets are configured."
+
   build-and-push:
     name: Build and Push Docker Images
     runs-on: ubuntu-latest
+    needs: preflight
+    if: ${{ needs.preflight.outputs.configured == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -36,24 +80,43 @@ jobs:
   deploy:
     name: Deploy to Staging
     runs-on: ubuntu-latest
-    needs: build-and-push
+    needs: [preflight, build-and-push]
+    if: ${{ needs.preflight.outputs.configured == 'true' && needs.build-and-push.result == 'success' }}
+    environment:
+      name: staging
     steps:
-      - name: Deploy via SSH
+      - name: Deploy exact commit via SSH
         uses: appleboy/ssh-action@v1.0.0
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_REF: ${{ github.ref_name }}
+          POSTHOG_ENABLED: ${{ secrets.STAGING_POSTHOG_ENABLED }}
+          POSTHOG_PROJECT_API_KEY: ${{ secrets.STAGING_POSTHOG_PROJECT_API_KEY }}
+          POSTHOG_HOST: ${{ vars.STAGING_POSTHOG_HOST }}
         with:
           host: ${{ secrets.STAGING_HOST }}
           username: ${{ secrets.STAGING_USER }}
           key: ${{ secrets.STAGING_SSH_KEY }}
+          envs: DEPLOY_SHA,DEPLOY_REF,POSTHOG_ENABLED,POSTHOG_PROJECT_API_KEY,POSTHOG_HOST
           script: |
+            set -eu
             cd /opt/sentinel-markets-ai
+            git fetch origin "$DEPLOY_REF"
+            git checkout --detach "$DEPLOY_SHA"
+            git reset --hard "$DEPLOY_SHA"
+
+            export POSTHOG_ENABLED="${POSTHOG_ENABLED:-false}"
+            export POSTHOG_HOST="${POSTHOG_HOST:-https://us.i.posthog.com}"
+
             docker compose -f docker-compose.staging.yml pull
-            docker compose -f docker-compose.staging.yml up -d
+            docker compose -f docker-compose.staging.yml up -d --remove-orphans
             docker compose -f docker-compose.staging.yml ps
 
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
-    needs: deploy
+    needs: [preflight, deploy]
+    if: ${{ needs.preflight.outputs.configured == 'true' && needs.deploy.result == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6

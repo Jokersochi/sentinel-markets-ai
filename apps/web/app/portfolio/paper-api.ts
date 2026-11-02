@@ -293,7 +293,7 @@ export async function fetchPaperSnapshot(token: string): Promise<PaperSnapshot> 
     '/paper/statistics',
     '/paper/positions',
     '/paper/orders',
-    '/paper/ledger',
+    '/paper/account/ledger',
     '/paper/reconciliation',
     '/pilot',
     '/system/status',

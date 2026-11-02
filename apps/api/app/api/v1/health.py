@@ -24,7 +24,7 @@ async def health_ready(request: Request, response: Response) -> HealthReadinessR
     except Exception:
         database_status = "unavailable"
 
-    client = aioredis.from_url(url=settings.redis_url)
+    client = aioredis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
     try:
         await client.ping()
         worker_status = (
@@ -82,7 +82,9 @@ async def health_redis(request: Request) -> HealthDetailResponse:
 
     settings = get_settings()
     try:
-        client = aioredis.from_url(url=settings.redis_url)
+        client = aioredis.Redis.from_url(
+            settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+        )
         await client.ping()
         await client.aclose()
         return HealthDetailResponse(status="ok", detail="redis connection successful")

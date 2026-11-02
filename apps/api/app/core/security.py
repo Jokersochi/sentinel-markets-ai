@@ -27,6 +27,10 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
 def decode_token(token: str) -> dict[str, Any] | None:
     """Decode and validate JWT token."""
     try:
-        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except InvalidTokenError:
         return None
+
+    if not isinstance(payload, dict):
+        return None
+    return payload

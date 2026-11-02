@@ -1,7 +1,7 @@
 """paper trading, risk, FIFO and audit ledger
 
-Revision ID: 002
-Revises: 001
+Revision ID: 006
+Revises: 005
 Create Date: 2026-08-12 00:00:00
 """
 
@@ -9,17 +9,58 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from alembic.script import ScriptDirectory
 
-revision: str = "002"
-down_revision: str | None = "001"
+revision: str = "006"
+down_revision: str | None = "005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 MONEY = sa.Numeric(20, 6)
 QUANTITY = sa.Numeric(24, 10)
 
+OWNER_TABLES = {
+    "paper_risk_profiles",
+    "paper_accounts",
+    "paper_orders",
+    "paper_fills",
+    "paper_position_lots",
+    "paper_market_marks",
+    "paper_equity_snapshots",
+    "paper_ledger_entries",
+    "paper_risk_decisions",
+    "paper_reconciliation_results",
+    "paper_pilot_runs",
+    "paper_pilot_decisions",
+    "paper_pilot_postmortems",
+}
+RUNTIME_TABLES = {
+    "paper_ledger_events",
+    "paper_account_state",
+    "paper_market_snapshots",
+    "paper_runtime_runs",
+}
+
 
 def upgrade() -> None:
+    # The legacy owner migration also used 002. Preserve its existing tables
+    # and add only missing runtime tables, without changing existing data.
+    existing = set(sa.inspect(op.get_bind()).get_table_names())
+    for expected in (OWNER_TABLES, RUNTIME_TABLES):
+        present = existing & expected
+        if present and present != expected:
+            raise RuntimeError("Partial PAPER schema detected; reconcile from a backup first")
+    if not (existing & RUNTIME_TABLES):
+        runtime_revision = ScriptDirectory.from_config(op.get_context().config).get_revision("002")
+        if runtime_revision is None:
+            raise RuntimeError("Upstream PAPER runtime migration 002 is unavailable")
+        runtime_revision.module.upgrade()
+    if existing >= OWNER_TABLES:
+        return
+    _create_owner_tables()
+
+
+def _create_owner_tables() -> None:
     op.create_table(
         "paper_risk_profiles",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),

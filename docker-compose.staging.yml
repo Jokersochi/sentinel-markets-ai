@@ -53,6 +53,9 @@ services:
       PAPER_MAX_POSITION_PERCENT: "20"
       PAPER_MAX_OPEN_POSITIONS: "3"
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      POSTHOG_ENABLED: ${POSTHOG_ENABLED:-false}
+      POSTHOG_PROJECT_API_KEY: ${POSTHOG_PROJECT_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
     depends_on:
       postgres:
         condition: service_healthy

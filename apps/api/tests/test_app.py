@@ -1,10 +1,12 @@
 import json
 from http import HTTPStatus
 
+import pytest
 from app.core.config import Settings
 from app.core.errors import error_response, http_error_code
 from app.main import create_app
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 def test_create_app_uses_injected_settings() -> None:
@@ -163,3 +165,41 @@ def test_error_response_returns_json_response() -> None:
     assert body["error"]["code"] == "not_found"
     assert body["error"]["message"] == "Not Found"
     assert body["error"]["detail"] is None
+
+
+def test_cors_preflight_allows_configured_origin() -> None:
+    origin = "https://dashboard.example.test"
+    settings = Settings(environment="test", cors_origins=[origin])
+    client = TestClient(create_app(settings))
+
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
+def test_cors_preflight_rejects_unconfigured_origin() -> None:
+    settings = Settings(environment="test", cors_origins=["https://dashboard.example.test"])
+    client = TestClient(create_app(settings))
+
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": "https://untrusted.example.test",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_cors_configuration_rejects_wildcard_with_credentials() -> None:
+    with pytest.raises(ValidationError, match="must not contain a wildcard"):
+        Settings(cors_origins=["*"])

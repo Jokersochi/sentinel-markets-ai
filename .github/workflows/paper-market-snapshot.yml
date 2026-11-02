@@ -1,0 +1,146 @@
+name: Hourly Paper Market Snapshot
+
+on:
+  schedule:
+    - cron: "6 * * * *"
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/paper-market-snapshot.yml"
+      - "scripts/refresh_paper_market_snapshot.py"
+      - "packages/data_providers/sentinel_data/alpaca_snapshot.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hourly-paper-market-snapshot
+  cancel-in-progress: false
+
+jobs:
+  refresh-snapshot:
+    name: Refresh Alpaca IEX Snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: apps/api:packages/agents:packages/data_providers:packages/shared
+      APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+      APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+      PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "900"
+      PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
+      PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS: "120"
+      PAPER_SNAPSHOT_MIN_FRESH_ETFS: "12"
+
+    steps:
+      - name: Check Alpaca credentials
+        id: credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${APCA_API_KEY_ID}" && -n "${APCA_API_SECRET_KEY}" ]]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+            echo "Alpaca GitHub credentials are configured"
+          else
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Alpaca GitHub credentials are absent; leaving paper-market-data untouched. The external real-market bridge remains the canonical handoff."
+          fi
+
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Audit external handoff when GitHub credentials are absent
+        if: steps.credentials.outputs.available != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SNAPSHOT_PATH="${RUNNER_TEMP}/external-market-snapshot.json"
+
+          if ! git ls-remote --exit-code --heads origin paper-market-data >/dev/null 2>&1; then
+            echo "::error::paper-market-data branch is missing and GitHub Alpaca credentials are not configured"
+            exit 1
+          fi
+
+          git fetch --force --depth=1 origin paper-market-data
+          SNAPSHOT_COMMIT="$(git rev-parse FETCH_HEAD)"
+          git show FETCH_HEAD:market_snapshot.json > "${SNAPSHOT_PATH}"
+          echo "Auditing external handoff commit ${SNAPSHOT_COMMIT}"
+
+          python apps/api/app/workers/paper_snapshot_freshness.py \
+            --snapshot "${SNAPSHOT_PATH}" \
+            --max-age-seconds "${PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS}" \
+            --min-fresh-equity-quotes "${PAPER_SNAPSHOT_MIN_FRESH_ETFS}"
+
+      - name: Set up Python
+        if: steps.credentials.outputs.available == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        if: steps.credentials.outputs.available == 'true'
+        run: python -m pip install --upgrade pip uv
+
+      - name: Install dependencies
+        if: steps.credentials.outputs.available == 'true'
+        run: uv sync --no-install-project
+
+      - name: Refresh fail-closed Alpaca IEX snapshot
+        if: steps.credentials.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SNAPSHOT_DIR="${RUNNER_TEMP}/sentinel-paper-market-data"
+          mkdir -p "${SNAPSHOT_DIR}"
+          echo "SNAPSHOT_PATH=${SNAPSHOT_DIR}/market_snapshot.json" >> "${GITHUB_ENV}"
+          uv run python scripts/refresh_paper_market_snapshot.py \
+            --output "${SNAPSHOT_DIR}/market_snapshot.json" \
+            --max-quote-age-seconds "${PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS}" \
+            --max-spread-bps "${PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS}"
+
+      - name: Publish paper-market-data handoff
+        if: steps.credentials.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "${SNAPSHOT_PATH}"
+          PUBLISH_DIR="${RUNNER_TEMP}/paper-market-data-publish"
+          mkdir -p "${PUBLISH_DIR}"
+          cp "${SNAPSHOT_PATH}" "${PUBLISH_DIR}/market_snapshot.json"
+
+          git reset --hard HEAD
+          git config user.name "sentinel-paper-bot"
+          git config user.email "sentinel-paper-bot@users.noreply.github.com"
+          git switch --orphan paper-market-data-next
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx >/dev/null 2>&1 || true
+          cp "${PUBLISH_DIR}/market_snapshot.json" ./market_snapshot.json
+          git add market_snapshot.json
+          git commit -m "paper data: refresh Alpaca IEX snapshot ${GITHUB_RUN_ID}"
+          git push --force origin HEAD:paper-market-data
+
+      - name: Write snapshot observability summary
+        if: always()
+        shell: bash
+        env:
+          CREDENTIALS_AVAILABLE: ${{ steps.credentials.outputs.available }}
+        run: |
+          echo "## Sentinel paper-market-data refresh" >> "${GITHUB_STEP_SUMMARY}"
+          echo "" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Trading orders: none" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Validation mode: fail closed" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "${CREDENTIALS_AVAILABLE}" == "true" ]]; then
+            echo "- Source: Alpaca market-data IEX feed" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Handoff branch: paper-market-data" >> "${GITHUB_STEP_SUMMARY}"
+            echo "" >> "${GITHUB_STEP_SUMMARY}"
+            echo '```json' >> "${GITHUB_STEP_SUMMARY}"
+            cat "${SNAPSHOT_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+            echo '```' >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "- GitHub Alpaca credentials: not configured" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Action: GitHub did not publish a snapshot" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- Canonical producer: external Alpaca real-market bridge" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- External handoff audit: required; stale/missing handoff fails this workflow" >> "${GITHUB_STEP_SUMMARY}"
+          fi

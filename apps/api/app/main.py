@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.metrics import router as metrics_router
 from app.api.v1.router import api_router
+from app.core.analytics import Analytics
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
@@ -19,17 +21,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
 
     resolved_settings = settings or get_settings()
+    analytics = Analytics.from_settings(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if resolved_settings.database_url.startswith("sqlite+"):
-            from app.db.base import Base
-            from app.db.session import engine
-            from app.models import paper as _paper_models  # noqa: F401
-
-            async with engine.begin() as connection:
-                await connection.run_sync(Base.metadata.create_all)
-        yield
+        analytics.capture("api started")
+        try:
+            yield
+        finally:
+            analytics.capture("api stopped")
+            await asyncio.to_thread(analytics.shutdown)
 
     app = FastAPI(
         title=resolved_settings.name,
@@ -51,10 +52,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = resolved_settings
+    app.state.analytics = analytics
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"] if resolved_settings.debug else ["https://sentinelmarkets.ai"],
+        allow_origins=resolved_settings.cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

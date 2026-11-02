@@ -6,15 +6,26 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.auth import get_current_owner
+from app.api.v1.auth import get_current_owner, get_current_subject
 from app.db.session import get_db
 from app.models.subscription import Subscription
+from app.schemas.entitlements import EntitlementsResponse
 from app.schemas.payments import SubscriptionResponse
+from app.services.entitlements import EntitlementsService
 
 router = APIRouter(tags=["subscription"])
 
 OwnerDependency = Annotated[dict[str, Any], Depends(get_current_owner)]
 db_dependency = Depends(get_db)
+
+
+@router.get("/entitlements", response_model=EntitlementsResponse)
+async def get_entitlements(
+    subject: Annotated[str, Depends(get_current_subject)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> EntitlementsResponse:
+    """Return server-authoritative feature access for the authenticated subject."""
+    return await EntitlementsService().resolve(db, subject=subject)
 
 
 @router.post("/subscription", response_model=SubscriptionResponse)

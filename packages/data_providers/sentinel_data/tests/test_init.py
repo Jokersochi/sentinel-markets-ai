@@ -7,10 +7,13 @@ def test_all_exports_match_modules() -> None:
     expected = {
         "CoinGeckoProvider",
         "FinnhubProvider",
+        "MarketSnapshot",
+        "NormalizedMarketSnapshotProvider",
         "TwelveDataProvider",
         "MockMarketDataProvider",
         "MockNewsProvider",
         "MockMacroProvider",
+        "structural_quality",
     }
     assert set(sentinel_data.__all__) == expected
 

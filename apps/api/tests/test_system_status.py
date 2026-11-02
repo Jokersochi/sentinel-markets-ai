@@ -43,7 +43,7 @@ def test_system_status_reports_paper_lock(monkeypatch: MonkeyPatch) -> None:
     def fake_from_url(_url: str, *args: Any, **kwargs: Any) -> FakeRedis:
         return FakeRedis()
 
-    monkeypatch.setattr("app.api.v1.system.aioredis.from_url", fake_from_url)
+    monkeypatch.setattr("app.api.v1.system.aioredis.Redis.from_url", fake_from_url)
     client = TestClient(create_app(Settings(environment="test")))
     token = create_access_token({"sub": "owner@localhost", "role": "owner"})
 

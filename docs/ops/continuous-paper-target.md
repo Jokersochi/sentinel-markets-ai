@@ -1,0 +1,1 @@
+See CONTINUOUS_PAPER_TRADING_KPI.md. Operational requirement: crypto data should refresh continuously; equity strategies should remain market-hours aware; all execution remains PAPER-only.

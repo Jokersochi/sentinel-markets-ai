@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from redis.asyncio import Redis
 
@@ -54,7 +55,7 @@ class RedisWorkerCoordinator:
     async def release(self, key: str, token: str) -> None:
         """Atomically release a lock without deleting another worker's lock."""
 
-        await self._redis.eval(self._RELEASE_SCRIPT, 1, key, token)
+        await cast(Awaitable[object], self._redis.eval(self._RELEASE_SCRIPT, 1, key, token))
 
     async def is_completed(self, key: str) -> bool:
         """Check the daily completion marker."""

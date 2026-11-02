@@ -12,7 +12,13 @@ from app.core.config import Settings
 from app.core.security import create_access_token, decode_token
 from app.schemas.auth import OwnerLoginRequest, TokenResponse
 
-__all__ = ["router", "get_current_owner", "get_current_user"]
+__all__ = [
+    "router",
+    "get_current_owner",
+    "get_current_user",
+    "get_current_subject",
+    "get_current_admin",
+]
 
 router = APIRouter(tags=["auth"])
 security = HTTPBearer(auto_error=False)
@@ -78,6 +84,31 @@ async def get_current_owner(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Token does not belong to the configured owner",
+        )
+    return user
+
+
+async def get_current_subject(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> str:
+    """Return the verified non-empty JWT subject used for resource ownership."""
+    subject = user.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated token has no valid subject",
+        )
+    return subject.strip()
+
+
+async def get_current_admin(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Require an authenticated token carrying the server-issued admin role."""
+    if user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required",
         )
     return user
 

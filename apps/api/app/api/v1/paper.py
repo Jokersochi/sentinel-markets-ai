@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_owner
@@ -11,15 +11,19 @@ from app.db.session import get_db
 from app.schemas.paper import (
     LedgerEntryResponse,
     PaperAccountResponse,
+    PaperLedgerResponse,
     PaperOrderCreate,
     PaperOrderResponse,
     PaperPositionResponse,
     PaperStatisticsResponse,
+    PaperStatusResponse,
     ReconciliationResponse,
     RiskResponse,
 )
 from app.services.paper.execution import PaperTradingError, PaperTradingService
 from app.services.paper.quotes import ConfiguredPaperQuoteProvider
+from app.services.paper_ledger import PaperLedgerService
+from app.services.paper_stats import PaperStatsService
 
 router = APIRouter(prefix="/paper", tags=["paper"])
 OwnerDependency = Annotated[dict[str, Any], Depends(get_current_owner)]
@@ -108,8 +112,8 @@ async def paper_statistics(
     return await _service(session, settings).statistics(_owner_id(owner))
 
 
-@router.get("/ledger", response_model=list[LedgerEntryResponse])
-async def paper_ledger(
+@router.get("/account/ledger", response_model=list[LedgerEntryResponse])
+async def paper_account_ledger(
     owner: OwnerDependency,
     session: SessionDependency,
     settings: SettingsDependency,
@@ -142,3 +146,29 @@ async def paper_reconciliation(
     """Return the latest persisted accounting consistency check."""
 
     return await _service(session, settings).latest_reconciliation(_owner_id(owner))
+
+
+DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
+LedgerLimit = Annotated[int, Query(ge=1, le=100)]
+BeforeSequence = Annotated[int | None, Query(gt=0)]
+
+
+@router.get("/status", response_model=PaperStatusResponse)
+async def paper_status(session: DatabaseSession, _owner: OwnerDependency) -> PaperStatusResponse:
+    """Return current paper-only strategy state and the latest hourly run."""
+    return await PaperStatsService().status(session)
+
+
+@router.get("/ledger", response_model=PaperLedgerResponse)
+async def paper_ledger(
+    session: DatabaseSession,
+    _owner: OwnerDependency,
+    limit: LedgerLimit = 50,
+    before_sequence: BeforeSequence = None,
+) -> PaperLedgerResponse:
+    """Return immutable paper-ledger events without reconstructing trading history."""
+    return await PaperLedgerService().list_events(
+        session,
+        limit=limit,
+        before_sequence=before_sequence,
+    )

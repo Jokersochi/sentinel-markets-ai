@@ -66,6 +66,9 @@ services:
       ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY:-}
       YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
       YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+      POSTHOG_ENABLED: ${POSTHOG_ENABLED:-false}
+      POSTHOG_PROJECT_API_KEY: ${POSTHOG_PROJECT_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,6 +83,36 @@ services:
       resources:
         limits:
           memory: 512M
+
+  paper-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    entrypoint: ["/bin/sh", "/app/scripts/entrypoint-paper-worker.sh"]
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
+      SECRET_KEY: ${SECRET_KEY}
+      TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+      PAPER_RUNTIME_INTERVAL_SECONDS: ${PAPER_RUNTIME_INTERVAL_SECONDS:-3600}
+      PAPER_RUNTIME_CRYPTO_SPREAD_BPS: ${PAPER_RUNTIME_CRYPTO_SPREAD_BPS:-5.0}
+      PAPER_RUNTIME_EQUITY_SPREAD_BPS: ${PAPER_RUNTIME_EQUITY_SPREAD_BPS:-3.0}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - sentinel-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   bot:
     build:
