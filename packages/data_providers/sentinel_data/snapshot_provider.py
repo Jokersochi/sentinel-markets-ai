@@ -4,7 +4,7 @@ import json
 import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from .market_snapshot import (
     AssetClass,
@@ -171,7 +171,7 @@ class SnapshotEquityProvider:
 
 def _asset_class(value: object) -> AssetClass:
     if value in {"crypto", "stock", "etf", "forex", "commodity", "unknown"}:
-        return cast(AssetClass, value)
+        return value
     return "unknown"
 
 
