@@ -63,8 +63,8 @@ export default function Home() {
         <p role="status">Loading market data...</p>
       ) : status === 'unavailable' ? (
         <div role="alert" style={{ color: '#fbbf24' }}>
-          <p>Verified price data for {symbol} is currently unavailable.</p>
-          <p>No price is displayed until the API returns a valid quote.</p>
+          <p>Market data for {symbol} is currently unavailable.</p>
+          <p>No price is displayed until the API returns a usable quote.</p>
         </div>
       ) : price ? (
         <div>
