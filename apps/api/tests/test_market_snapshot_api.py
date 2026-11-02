@@ -25,7 +25,7 @@ def _write_snapshot(
     observed_at: datetime,
     market_open: bool = True,
     symbol: str = "SPY",
-    asset_class: str = "stock",
+    asset_class: str = "etf",
     bid: float = 500.0,
     ask: float = 500.1,
 ) -> None:
