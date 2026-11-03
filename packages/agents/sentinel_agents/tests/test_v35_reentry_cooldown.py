@@ -252,7 +252,9 @@ async def test_runtime_records_block_in_summary_and_ledger(
     )
     summary = await runtime.run_once(now=NOW + timedelta(hours=1))
     assert summary.decisions["v3.5"].startswith("blocked:reentry_cooldown:BTC/USD:")
-    assert ledger.load_account("v3.5").positions == {}
+    restored = ledger.load_account("v3.5")
+    assert restored is not None
+    assert restored.positions == {}
     with sqlite3.connect(ledger_path) as connection:
         count = connection.execute(
             "SELECT COUNT(*) FROM ledger_events "
