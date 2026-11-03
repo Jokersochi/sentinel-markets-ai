@@ -15,6 +15,7 @@ from sentinel_agents.lab import (
     StrategyRegistry,
 )
 from sentinel_agents.lab.ledger import SQLiteLedger
+from sentinel_agents.lab.reentry_cooldown import active_v35_cooldown
 from sentinel_agents.lab.models import utc_now
 
 from .exits import should_exit_position
@@ -57,6 +58,7 @@ class PaperRuntime:
         blocked_versions: set[str] = set()
         lifecycle_reasons: dict[str, str] = {}
         protection_reasons: dict[str, str] = {}
+        cooldown_reasons: dict[str, str] = {}
 
         for version, account in accounts.items():
             current_equity = account.equity(batch.quotes)
@@ -266,6 +268,24 @@ class PaperRuntime:
                 or version in blocked_versions
             ):
                 continue
+            if version == "v3.5" and decision.symbol is not None:
+                cooldown_until = active_v35_cooldown(account, decision.symbol, started_at)
+                if cooldown_until is not None:
+                    cooldown_reasons[version] = (
+                        f"blocked:reentry_cooldown:{decision.symbol}:"
+                        f"until={cooldown_until.isoformat()}"
+                    )
+                    self.ledger.append(
+                        timestamp=started_at,
+                        version=version,
+                        event_type="ENTRY_COOLDOWN_BLOCKED",
+                        payload={
+                            "symbol": decision.symbol,
+                            "until": cooldown_until.isoformat(),
+                            "reason": "reentry_cooldown",
+                        },
+                    )
+                    continue
             try:
                 if version == "v2.6":
                     if decision.symbol is None or decision.pair_symbol is None:
@@ -311,6 +331,8 @@ class PaperRuntime:
             decision_reasons[version] = f"closed:{reason}; next={next_reason}"
         for version, reason in protection_reasons.items():
             decision_reasons[version] = f"blocked:{reason}"
+        for version, reason in cooldown_reasons.items():
+            decision_reasons[version] = reason
         summary = RuntimeRunSummary(
             started_at=started_at,
             finished_at=finished_at,
