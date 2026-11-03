@@ -14,9 +14,7 @@ V35_REENTRY_COOLDOWN = timedelta(hours=6)
 V35_COOLDOWN_CLOSE_EVENTS = frozenset({"SIGNAL_CLOSE", "STOP_CLOSE"})
 
 
-def active_v35_cooldown(
-    account: PaperAccount, symbol: str, now: datetime
-) -> datetime | None:
+def active_v35_cooldown(account: PaperAccount, symbol: str, now: datetime) -> datetime | None:
     """Return the UTC expiry only while this symbol is still cooling down."""
     if account.version != "v3.5":
         return None
