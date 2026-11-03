@@ -4,12 +4,13 @@ import json
 import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from .market_snapshot import (
     AssetClass,
     MarketSnapshot,
     SessionState,
+    equity_bar_session_status,
     structural_quality,
 )
 from .providers import MarketQuote
@@ -93,6 +94,31 @@ class SnapshotEquityProvider:
         previous_close = _optional_positive_float(
             item.get("previous_close"), field="previous_close", symbol=symbol
         )
+        day_bar_at = _optional_timestamp(
+            item.get("day_bar_timestamp"), field="day_bar_timestamp", symbol=symbol
+        )
+        previous_day_bar_at = _optional_timestamp(
+            item.get("previous_day_bar_timestamp"),
+            field="previous_day_bar_timestamp",
+            symbol=symbol,
+        )
+        source = payload.get("source")
+        if not isinstance(source, str) or not source:
+            source = "market_snapshot"
+        bar_status = (
+            equity_bar_session_status(
+                observed_at=timestamp,
+                day_bar_at=day_bar_at,
+                previous_day_bar_at=previous_day_bar_at,
+            )
+            if source.startswith("alpaca_iex")
+            else "verified"
+        )
+        if bar_status == "invalid":
+            # A dated but wrong-session bar must not influence signals or risk features.
+            change_percent_24h = None
+            day_open = day_high = day_low = day_close = None
+            day_volume = day_vwap = previous_close = None
         daily_bar_complete = all(
             value is not None for value in (day_open, day_high, day_low, day_close, day_volume)
         )
@@ -105,9 +131,13 @@ class SnapshotEquityProvider:
             daily_bar_complete=daily_bar_complete,
         )
 
-        source = payload.get("source")
-        if not isinstance(source, str) or not source:
-            source = "market_snapshot"
+        if bar_status == "unverified":
+            quality_issues = (*quality_issues, "unverified_daily_bar_sessions")
+            if quality == "high":
+                quality = "medium"
+        elif bar_status == "invalid":
+            quality_issues = (*quality_issues, "invalid_daily_bar_sessions")
+            quality = "low"
         asset_class = _asset_class(item.get("asset_class"))
         session_state = _session_state(asset_class=asset_class, market_open=market_open)
         return MarketSnapshot(
@@ -131,6 +161,8 @@ class SnapshotEquityProvider:
             day_volume=day_volume,
             day_vwap=day_vwap,
             previous_close=previous_close,
+            day_bar_at=day_bar_at,
+            previous_day_bar_at=previous_day_bar_at,
             quality=quality,
             quality_issues=quality_issues,
         )
@@ -171,7 +203,7 @@ class SnapshotEquityProvider:
 
 def _asset_class(value: object) -> AssetClass:
     if value in {"crypto", "stock", "etf", "forex", "commodity", "unknown"}:
-        return cast(AssetClass, value)
+        return value
     return "unknown"
 
 

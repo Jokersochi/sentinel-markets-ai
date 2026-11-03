@@ -11,6 +11,8 @@ from typing import Any
 
 import httpx
 
+from .market_snapshot import equity_bar_session_status
+
 ALPACA_CLOCK_URL = "https://paper-api.alpaca.markets/v2/clock"
 ALPACA_SNAPSHOTS_URL = "https://data.alpaca.markets/v2/stocks/snapshots"
 SNAPSHOT_SOURCE = "alpaca_iex"
@@ -164,8 +166,25 @@ def _validated_quote(
         return None, "stale_quote"
 
     latest_trade = raw_snapshot.get("latestTrade")
+    trade_at = _parse_timestamp(latest_trade.get("t")) if isinstance(latest_trade, dict) else None
+    if trade_at is not None and (now - trade_at).total_seconds() < -60:
+        return None, "future_last_trade_timestamp"
+
     daily_bar = raw_snapshot.get("dailyBar")
     previous_daily_bar = raw_snapshot.get("prevDailyBar")
+    day_at = _parse_timestamp(daily_bar.get("t")) if isinstance(daily_bar, dict) else None
+    previous_day_at = (
+        _parse_timestamp(previous_daily_bar.get("t"))
+        if isinstance(previous_daily_bar, dict)
+        else None
+    )
+    bar_status = equity_bar_session_status(
+        observed_at=now, day_bar_at=day_at, previous_day_bar_at=previous_day_at
+    )
+    # Keep valid executable top-of-book data even when the daily bars are stale,
+    # but never derive a 24h change from known-invalid sessions.
+    valid_daily_bar = daily_bar if bar_status != "invalid" else None
+    valid_previous_bar = previous_daily_bar if bar_status != "invalid" else None
     return (
         {
             "bid": bid,
@@ -173,16 +192,22 @@ def _validated_quote(
             "bid_size": _positive_number(latest_quote.get("bs")),
             "ask_size": _positive_number(latest_quote.get("as")),
             "timestamp": timestamp.isoformat(),
-            "last_trade_timestamp": _nested_timestamp(latest_trade, "t"),
+            "last_trade_timestamp": trade_at.isoformat() if trade_at is not None else None,
             "last_trade_price": _nested_positive_number(latest_trade, "p"),
-            "change_percent_24h": _daily_change_percent(raw_snapshot),
-            "day_open": _nested_positive_number(daily_bar, "o"),
-            "day_high": _nested_positive_number(daily_bar, "h"),
-            "day_low": _nested_positive_number(daily_bar, "l"),
-            "day_close": _nested_positive_number(daily_bar, "c"),
-            "day_volume": _nested_non_negative_number(daily_bar, "v"),
-            "day_vwap": _nested_positive_number(daily_bar, "vw"),
-            "previous_close": _nested_positive_number(previous_daily_bar, "c"),
+            "change_percent_24h": (
+                _daily_change_percent(raw_snapshot) if bar_status != "invalid" else None
+            ),
+            "day_bar_timestamp": day_at.isoformat() if day_at is not None else None,
+            "previous_day_bar_timestamp": (
+                previous_day_at.isoformat() if previous_day_at is not None else None
+            ),
+            "day_open": _nested_positive_number(valid_daily_bar, "o"),
+            "day_high": _nested_positive_number(valid_daily_bar, "h"),
+            "day_low": _nested_positive_number(valid_daily_bar, "l"),
+            "day_close": _nested_positive_number(valid_daily_bar, "c"),
+            "day_volume": _nested_non_negative_number(valid_daily_bar, "v"),
+            "day_vwap": _nested_positive_number(valid_daily_bar, "vw"),
+            "previous_close": _nested_positive_number(valid_previous_bar, "c"),
             # The stock-data endpoint also serves ETFs; do not infer asset taxonomy here.
             "asset_class": "unknown",
         },

@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
 import pytest
-from app.api.v1.router import api_router
+from app.core.config import Settings
+from app.main import create_app
 from app.services.paper_stats import _build_strategy_status
-from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
 
 def test_paper_status_marks_open_position_to_latest_executable_price() -> None:
@@ -35,6 +36,7 @@ def test_paper_status_marks_open_position_to_latest_executable_price() -> None:
 
 
 def test_paper_status_route_is_registered() -> None:
-    assert any(
-        isinstance(route, APIRoute) and route.path == "/paper/status" for route in api_router.routes
-    )
+    client = TestClient(create_app(Settings(environment="test")))
+    for path in ("/paper/status", "/api/v1/paper/status"):
+        response = client.get(path)
+        assert response.status_code == 401, f"{path} returned {response.status_code}"
