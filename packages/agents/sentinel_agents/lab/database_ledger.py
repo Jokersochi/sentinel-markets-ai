@@ -12,6 +12,7 @@ from sqlalchemy.engine import Engine
 
 from .ledger import LedgerRecord, SQLiteLedger
 from .models import PaperAccount, Position, Side
+from .reentry_cooldown import deserialize_v35_cooldowns, serialize_v35_cooldowns
 
 _METADATA = MetaData()
 _LEDGER_EVENTS = Table(
@@ -216,6 +217,8 @@ def _serialize_account(account: PaperAccount) -> tuple[str, str]:
         "protection_state": account.protection_state,
         "positions": positions,
     }
+    if account.version == "v3.5":
+        state["reentry_cooldown_until"] = serialize_v35_cooldowns(account)
     state_json = _canonical_payload(state)
     return state_json, hashlib.sha256(state_json.encode()).hexdigest()
 
@@ -245,6 +248,10 @@ def _deserialize_account(state_json: str, state_hash: str) -> PaperAccount:
             str(data["protection_state"]) if data.get("protection_state") is not None else None
         ),
     )
+    if account.version == "v3.5":
+        account.reentry_cooldown_until = deserialize_v35_cooldowns(
+            data.get("reentry_cooldown_until", {})
+        )
     raw_positions = data.get("positions", {})
     if not isinstance(raw_positions, dict):
         raise RuntimeError("invalid account positions payload")
