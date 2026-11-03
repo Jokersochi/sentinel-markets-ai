@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -71,9 +72,7 @@ def _open(engine: PaperTradingEngine, account: PaperAccount, now: datetime) -> N
 
 
 @pytest.mark.parametrize("event_type", ["SIGNAL_CLOSE", "STOP_CLOSE"])
-def test_v35_close_sets_six_hour_symbol_cooldown(
-    tmp_path: Path, event_type: str
-) -> None:
+def test_v35_close_sets_six_hour_symbol_cooldown(tmp_path: Path, event_type: str) -> None:
     ledger = SQLiteLedger(tmp_path / "cooldown.db")
     engine = PaperTradingEngine(ledger)
     account = PaperAccount(version="v3.5")
@@ -211,7 +210,7 @@ def test_invalid_cooldown_state_fails_closed() -> None:
 
 class _Gateway:
     async def fetch(
-        self, instruments: tuple[RuntimeInstrument, ...], *, now: datetime
+        self, instruments: Sequence[RuntimeInstrument], *, now: datetime
     ) -> MarketDataBatch:
         quote = _quote("BTC/USD", now)
         observation = MarketObservation(
