@@ -149,6 +149,7 @@ class PaperAccount:
     risk_week: str | None = None
     week_start_equity: float | None = None
     protection_state: str | None = None
+    reentry_cooldown_until: dict[str, datetime] = field(default_factory=dict)
 
     def gross_exposure(self) -> float:
         return sum(position.notional for position in self.positions.values())

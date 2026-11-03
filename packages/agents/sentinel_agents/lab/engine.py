@@ -8,6 +8,7 @@ from .broker import PaperBroker
 from .ledger import SQLiteLedger
 from .models import MarketQuote, PaperAccount, Position, Regime, Side, StrategyDecision
 from .quality import DataQualityPolicy
+from .reentry_cooldown import active_v35_cooldown, cooldown_expiry_for_close
 from .risk import RiskEngine
 from .strategies import SPECS
 
@@ -41,6 +42,9 @@ class PaperTradingEngine:
             raise ValueError("open decision requires symbol and side")
         if decision.stop_distance_pct is None or decision.risk_fraction is None:
             raise ValueError("open decision requires risk and stop distance")
+        cooldown_until = active_v35_cooldown(account, decision.symbol, now)
+        if cooldown_until is not None:
+            raise ValueError(f"reentry_cooldown_active_until:{cooldown_until.isoformat()}")
         limits = SPECS[account.version].limits
         sizing = self.risk_engine.size_position(
             account=account,
@@ -147,6 +151,7 @@ class PaperTradingEngine:
         if position is None:
             raise ValueError("position does not exist")
         fill = self.broker.close_position(account=account, quote=quote, now=now)
+        cooldown_until = cooldown_expiry_for_close(account, event_type, now)
         initial_risk = position.initial_risk_at_stop
         r_multiple = (
             fill.realized_pnl / initial_risk
@@ -179,8 +184,15 @@ class PaperTradingEngine:
                 "entry_reason": position.entry_reason,
                 "entry_regime": position.entry_regime,
                 "reason": reason,
+                **(
+                    {"reentry_cooldown_until": cooldown_until.isoformat()}
+                    if cooldown_until is not None
+                    else {}
+                ),
             },
         )
+        if cooldown_until is not None:
+            account.reentry_cooldown_until[fill.symbol] = cooldown_until
         self.ledger.save_account(account, now)
 
     def execute_pair_open(

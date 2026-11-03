@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import PaperAccount, Position, Side
+from .reentry_cooldown import deserialize_v35_cooldowns, serialize_v35_cooldowns
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +149,8 @@ class SQLiteLedger:
                 for symbol, position in sorted(account.positions.items())
             },
         }
+        if account.version == "v3.5":
+            state["reentry_cooldown_until"] = serialize_v35_cooldowns(account)
         state_json = json.dumps(state, sort_keys=True, separators=(",", ":"))
         state_hash = hashlib.sha256(state_json.encode()).hexdigest()
         with self._connect() as connection:
@@ -199,6 +202,10 @@ class SQLiteLedger:
                 str(data["protection_state"]) if data.get("protection_state") is not None else None
             ),
         )
+        if account.version == "v3.5":
+            account.reentry_cooldown_until = deserialize_v35_cooldowns(
+                data.get("reentry_cooldown_until", {})
+            )
         positions = data.get("positions", {})
         if not isinstance(positions, dict):
             raise RuntimeError("invalid account positions payload")
