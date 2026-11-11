@@ -214,8 +214,6 @@ def compare_forward_cohort(
     }
 
 
-
-
 def _regime_metrics(trades: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Attribute only complete matched trades to their immutable OPEN regimes."""
     buckets: dict[str, list[dict[str, Any]]] = {regime: [] for regime in REGIME_BUCKETS}
@@ -252,9 +250,7 @@ def _regime_metrics(trades: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any
             "gross_profit_usd": gross_profit,
             "gross_loss_usd": gross_loss,
             "profit_factor": gross_profit / gross_loss if gross_loss > 0 else None,
-            "realized_close_path_max_drawdown_usd": (
-                close_path_drawdown if members else None
-            ),
+            "realized_close_path_max_drawdown_usd": (close_path_drawdown if members else None),
             "gross_entry_turnover_usd": (
                 sum(notionals) if len(notionals) == len(members) else None
             ),
