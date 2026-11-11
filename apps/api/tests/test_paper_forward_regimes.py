@@ -37,9 +37,7 @@ def test_regime_breakdown_reconciles_pnl_turnover_and_close_path_drawdown() -> N
         _event(START + timedelta(minutes=6), "STOP_CLOSE", "XRP/USD", realized_pnl=-0.5),
     ]
 
-    result = compare_forward_cohort(
-        events, {}, [START, START + timedelta(hours=1)]
-    )
+    result = compare_forward_cohort(events, {}, [START, START + timedelta(hours=1)])
 
     strategy = result["versions"]["v3.5"]
     breakdown = strategy["regime_breakdown"]
@@ -85,9 +83,7 @@ def test_regime_breakdown_reconciles_pnl_turnover_and_close_path_drawdown() -> N
 
 def test_missing_or_invalid_entry_notional_is_not_fabricated() -> None:
     events = [
-        _event(
-            START, "OPEN", "BTC/USD", entry_regime="range", notional=float("inf")
-        ),
+        _event(START, "OPEN", "BTC/USD", entry_regime="range", notional=float("inf")),
         _event(
             START + timedelta(minutes=1),
             "STOP_CLOSE",
@@ -106,9 +102,7 @@ def test_missing_or_invalid_entry_notional_is_not_fabricated() -> None:
 
 
 def test_no_post_policy_runtime_has_no_regime_projection() -> None:
-    result = compare_forward_cohort(
-        [], {}, [START - timedelta(days=10)]
-    )
+    result = compare_forward_cohort([], {}, [START - timedelta(days=10)])
     assert result["status"] == "NO_POST_POLICY_RUNS"
     assert result["promotion_ready"] is False
     assert "versions" not in result
