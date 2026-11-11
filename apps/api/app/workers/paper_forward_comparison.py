@@ -123,7 +123,9 @@ def compare_forward_cohort(
         losses = -sum(float(trade["net"]) for trade in trades if trade["net"] < 0)
         total = sum(float(trade["net"]) for trade in trades)
         known_fees = [float(t["fees"]) for t in trades if t["fees"] is not None]
-        delayed = [float(t["delayed_net"]) for t in trades if t["delayed_net"] is not None]
+        delayed_values = [
+            float(t["delayed_net"]) for t in trades if t["delayed_net"] is not None
+        ]
         regimes = sorted(
             {
                 str(t["entry_regime"])
@@ -141,8 +143,10 @@ def compare_forward_cohort(
             "losses": sum(t["net"] < 0 for t in trades),
             "cost_x2_pnl_usd": total - sum(known_fees) if len(known_fees) == len(trades) else None,
             "cost_x2_eligible_trades": len(known_fees),
-            "delay_pnl_usd": sum(delayed) if len(delayed) == len(trades) else None,
-            "delay_eligible_trades": len(delayed),
+            "delay_pnl_usd": (
+                sum(delayed_values) if len(delayed_values) == len(trades) else None
+            ),
+            "delay_eligible_trades": len(delayed_values),
             "entry_regimes": regimes,
             "excluded_events": excluded[version],
             "unclosed_in_window": sum(
