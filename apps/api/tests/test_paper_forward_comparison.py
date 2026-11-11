@@ -58,9 +58,7 @@ def _entry(version: str, timestamp: datetime) -> dict[str, object]:
     )
 
 
-def _close(
-    version: str, timestamp: datetime, *, pnl: float
-) -> dict[str, object]:
+def _close(version: str, timestamp: datetime, *, pnl: float) -> dict[str, object]:
     return _event(
         version,
         "SIGNAL_CLOSE",
@@ -90,7 +88,9 @@ def test_post_policy_comparison_uses_matched_cohort_and_diagnostic_costs() -> No
         _close("v2.5", exits, pnl=-2.0),
         _close("v2.7", exits, pnl=-3.0),
         _event(
-            "v3.5", "ENTRY_COOLDOWN_BLOCKED", exits,
+            "v3.5",
+            "ENTRY_COOLDOWN_BLOCKED",
+            exits,
             {"symbol": "BTC/USD", "reason": "reentry_cooldown"},
         ),
     ]
@@ -123,9 +123,7 @@ def test_pre_window_entry_and_its_close_cannot_be_claimed_as_new_trade() -> None
         _entry("v3.5", START + timedelta(minutes=1)),
         _close("v3.5", START + timedelta(minutes=2), pnl=-2.0),
     ]
-    result = compare_forward_cohort(
-        events, {}, [START, START + timedelta(hours=1)]
-    )
+    result = compare_forward_cohort(events, {}, [START, START + timedelta(hours=1)])
     v35 = result["versions"]["v3.5"]
     assert v35["closed_trades"] == 1
     assert v35["realized_net_pnl_usd"] == -2.0
@@ -149,7 +147,9 @@ def test_incomplete_stress_input_remains_unknown_not_zero() -> None:
     events = [
         _entry("v3.5", START),
         _event(
-            "v3.5", "STOP_CLOSE", START + timedelta(minutes=3),
+            "v3.5",
+            "STOP_CLOSE",
+            START + timedelta(minutes=3),
             {"symbol": "BTC/USD", "realized_pnl": 4.0},
         ),
     ]
