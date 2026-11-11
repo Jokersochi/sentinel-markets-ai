@@ -11,12 +11,14 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
+from sentinel_agents.lab.models import Regime
 from sentinel_agents.runtime.models import MarketObservation
 
 VERSIONS = ("v3.5", "v2.1", "v2.5", "v2.7")
 CUTOFF_UTC = datetime(2026, 11, 3, 0, 23, 11, tzinfo=UTC)
 MIN_CLOSED_TRADES = 100
 CLOSE_TYPES = frozenset({"SIGNAL_CLOSE", "STOP_CLOSE", "RISK_PROTECTION_CLOSE"})
+REGIME_BUCKETS = tuple(regime.value for regime in Regime) + ("unknown",)
 
 
 def compare_forward_cohort(
@@ -111,6 +113,7 @@ def compare_forward_cohort(
                 "fees": fees,
                 "delayed_net": delayed,
                 "entry_regime": entry_payload.get("entry_regime"),
+                "entry_notional": _positive_finite(entry_payload.get("notional")),
                 "entry_timestamp": entry_time.isoformat(),
                 "close_timestamp": timestamp.isoformat(),
             }
@@ -144,6 +147,7 @@ def compare_forward_cohort(
             "delay_pnl_usd": (sum(delayed_values) if len(delayed_values) == len(trades) else None),
             "delay_eligible_trades": len(delayed_values),
             "entry_regimes": regimes,
+            "regime_breakdown": _regime_metrics(trades),
             "excluded_events": excluded[version],
             "unclosed_in_window": sum(
                 key[0] == version and _utc(event["timestamp"]) >= start
@@ -192,6 +196,14 @@ def compare_forward_cohort(
             "periods and market exposure remain material. Open positions and closes "
             "of pre-window entries are excluded, not estimated."
         ),
+        "regime_metrics_method": (
+            "Each closed trade is grouped by its persisted OPEN entry_regime. "
+            "Gross turnover sums original OPEN notionals only when every matched "
+            "trade in that bucket has a valid notional; otherwise it is null. "
+            "Drawdown is maximum peak-to-trough USD on the *realized close-event P/L* "
+            "path within the bucket, not mark-to-market portfolio drawdown. "
+            "Missing or unrecognized regimes remain in an explicit unknown bucket."
+        ),
         "stress_method": (
             "COSTx2 subtracts one additional recorded round-trip commission amount. "
             "DELAY substitutes the first later observed bid/ask for both entry and exit "
@@ -201,6 +213,59 @@ def compare_forward_cohort(
         "safety": "PAPER-only read model. No promotion, order routing, backfill or ledger changes.",
     }
 
+
+
+
+def _regime_metrics(trades: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Attribute only complete matched trades to their immutable OPEN regimes."""
+    buckets: dict[str, list[dict[str, Any]]] = {regime: [] for regime in REGIME_BUCKETS}
+    for trade in trades:
+        raw_regime = trade.get("entry_regime")
+        regime = (
+            raw_regime
+            if isinstance(raw_regime, str) and raw_regime in buckets and raw_regime != "unknown"
+            else "unknown"
+        )
+        buckets[regime].append(trade)
+
+    result: dict[str, dict[str, Any]] = {}
+    for regime, members in buckets.items():
+        realized = [float(trade["net"]) for trade in members]
+        gross_profit = sum(value for value in realized if value > 0)
+        gross_loss = -sum(value for value in realized if value < 0)
+        equity = 0.0
+        peak = 0.0
+        close_path_drawdown = 0.0
+        for trade in sorted(members, key=lambda value: _utc(value["close_timestamp"])):
+            equity += float(trade["net"])
+            peak = max(peak, equity)
+            close_path_drawdown = max(close_path_drawdown, peak - equity)
+
+        notionals = [
+            float(trade["entry_notional"])
+            for trade in members
+            if trade.get("entry_notional") is not None
+        ]
+        result[regime] = {
+            "closed_trades": len(members),
+            "realized_net_pnl_usd": sum(realized),
+            "gross_profit_usd": gross_profit,
+            "gross_loss_usd": gross_loss,
+            "profit_factor": gross_profit / gross_loss if gross_loss > 0 else None,
+            "realized_close_path_max_drawdown_usd": (
+                close_path_drawdown if members else None
+            ),
+            "gross_entry_turnover_usd": (
+                sum(notionals) if len(notionals) == len(members) else None
+            ),
+            "entry_notional_eligible_trades": len(notionals),
+        }
+    return result
+
+
+def _positive_finite(value: object) -> float | None:
+    number = _finite(value)
+    return number if number is not None and number > 0 else None
 
 def _delayed_net(
     entry: dict[str, Any],
