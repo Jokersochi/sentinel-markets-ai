@@ -263,6 +263,7 @@ def _positive_finite(value: object) -> float | None:
     number = _finite(value)
     return number if number is not None and number > 0 else None
 
+
 def _delayed_net(
     entry: dict[str, Any],
     close: dict[str, Any],
