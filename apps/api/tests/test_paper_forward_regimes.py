@@ -101,6 +101,7 @@ def test_missing_or_invalid_entry_notional_is_not_fabricated() -> None:
     assert stats["gross_entry_turnover_usd"] is None
     assert stats["entry_notional_eligible_trades"] == 0
 
+
 def test_unrecognized_regime_does_not_falsely_satisfy_coverage_gate() -> None:
     events = [
         _event(START, "OPEN", "BTC/USD", entry_regime="trend", notional=10.0),
