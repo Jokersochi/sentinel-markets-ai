@@ -16,6 +16,7 @@ from sentinel_agents.runtime import DEFAULT_UNIVERSE, FeatureBuilder, MarketObse
 from sqlalchemy import create_engine, text
 
 from app.services.paper_stats import _build_strategy_status
+from app.workers.paper_forward_comparison import compare_forward_cohort
 
 _CLOSE_EVENT_TYPES = (
     "SIGNAL_CLOSE",
@@ -59,6 +60,13 @@ def build_paper_report(
 
             run_count = int(
                 connection.execute(text("SELECT COUNT(*) FROM paper_runtime_runs")).scalar_one()
+            )
+            runtime_run_starts = (
+                connection.execute(
+                    text("SELECT started_at FROM paper_runtime_runs ORDER BY id ASC")
+                )
+                .scalars()
+                .all()
             )
             accounts = (
                 connection.execute(
@@ -192,6 +200,11 @@ def build_paper_report(
     ]
     trade_analytics = _trade_analytics(closed_trades)
     ledger_events = [_ledger_event_payload(row) for row in ledger_event_rows]
+    forward_comparison = compare_forward_cohort(
+        ledger_events,
+        histories,
+        [_as_utc_datetime(start) for start in runtime_run_starts],
+    )
     latest_run_started_at = _as_utc_datetime(run["started_at"])
     daily_activity = _daily_activity(
         ledger_events,
@@ -249,6 +262,7 @@ def build_paper_report(
         "trade_analytics": trade_analytics,
         "daily_activity": daily_activity,
         "stress_diagnostics": stress_diagnostics,
+        "forward_comparison": forward_comparison,
         "market_data_diagnostics": market_data_diagnostics,
         "feature_diagnostics": feature_diagnostics,
         "pair_diagnostics": pair_diagnostics,
