@@ -131,7 +131,9 @@ def compare_forward_cohort(
             {
                 str(t["entry_regime"])
                 for t in trades
-                if isinstance(t["entry_regime"], str) and t["entry_regime"]
+                if isinstance(t["entry_regime"], str)
+                and t["entry_regime"] in REGIME_BUCKETS
+                and t["entry_regime"] != "unknown"
             }
         )
         cohort[version] = {
