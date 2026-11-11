@@ -124,11 +124,13 @@ def compare_forward_cohort(
         total = sum(float(trade["net"]) for trade in trades)
         known_fees = [float(t["fees"]) for t in trades if t["fees"] is not None]
         delayed = [float(t["delayed_net"]) for t in trades if t["delayed_net"] is not None]
-        regimes = sorted({
-            str(t["entry_regime"])
-            for t in trades
-            if isinstance(t["entry_regime"], str) and t["entry_regime"]
-        })
+        regimes = sorted(
+            {
+                str(t["entry_regime"])
+                for t in trades
+                if isinstance(t["entry_regime"], str) and t["entry_regime"]
+            }
+        )
         cohort[version] = {
             "closed_trades": len(trades),
             "realized_net_pnl_usd": total,
@@ -137,11 +139,9 @@ def compare_forward_cohort(
             "gross_loss_usd": losses,
             "wins": sum(t["net"] > 0 for t in trades),
             "losses": sum(t["net"] < 0 for t in trades),
-            "cost_x2_pnl_usd": total - sum(known_fees)
-            if len(known_fees) == len(trades) else None,
+            "cost_x2_pnl_usd": total - sum(known_fees) if len(known_fees) == len(trades) else None,
             "cost_x2_eligible_trades": len(known_fees),
-            "delay_pnl_usd": sum(delayed)
-            if len(delayed) == len(trades) else None,
+            "delay_pnl_usd": sum(delayed) if len(delayed) == len(trades) else None,
             "delay_eligible_trades": len(delayed),
             "entry_regimes": regimes,
             "excluded_events": excluded[version],
@@ -219,12 +219,8 @@ def _delayed_net(
             fees = entry_fee + exit_fee
     if side not in {"long", "short"} or quantity is None or quantity <= 0 or fees is None:
         return None
-    entry_quote = next(
-        (obs for obs in history if _utc(obs.captured_at) > entry_at), None
-    )
-    close_quote = next(
-        (obs for obs in history if _utc(obs.captured_at) > close_at), None
-    )
+    entry_quote = next((obs for obs in history if _utc(obs.captured_at) > entry_at), None)
+    close_quote = next((obs for obs in history if _utc(obs.captured_at) > close_at), None)
     if entry_quote is None or close_quote is None:
         return None
     if side == "long":
