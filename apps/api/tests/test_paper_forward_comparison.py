@@ -137,7 +137,7 @@ def test_closes_before_window_do_not_match_unrelated_later_exits() -> None:
         _close("v3.5", START - timedelta(hours=1), pnl=9.0),
         _close("v3.5", START + timedelta(minutes=1), pnl=5.0),
     ]
-    result = compare_forward_cohort(events, {}, [START])
+    result = compare_forward_cohort(events, {}, [START, START + timedelta(hours=1)])
     v35 = result["versions"]["v3.5"]
     assert v35["closed_trades"] == 0
     assert v35["excluded_events"]["close_without_open"] == 1
@@ -153,7 +153,7 @@ def test_incomplete_stress_input_remains_unknown_not_zero() -> None:
             {"symbol": "BTC/USD", "realized_pnl": 4.0},
         ),
     ]
-    result = compare_forward_cohort(events, {}, [START])
+    result = compare_forward_cohort(events, {}, [START, START + timedelta(hours=1)])
     v35 = result["versions"]["v3.5"]
     assert v35["realized_net_pnl_usd"] == 4.0
     assert v35["cost_x2_pnl_usd"] is None
