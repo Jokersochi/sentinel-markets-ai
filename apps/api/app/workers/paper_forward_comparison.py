@@ -75,9 +75,11 @@ def compare_forward_cohort(
                 excluded[version]["duplicate_open"] += 1
             active[key] = event
             continue
-        if event_type not in CLOSE_TYPES or timestamp < start:
+        if event_type not in CLOSE_TYPES:
             continue
         entry = active.pop(key, None)
+        if timestamp < start:
+            continue
         if entry is None:
             excluded[version]["close_without_open"] += 1
             continue
