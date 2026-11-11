@@ -49,6 +49,7 @@ def test_regime_breakdown_reconciles_pnl_turnover_and_close_path_drawdown() -> N
         "mixed",
         "unknown",
     }
+    assert strategy["entry_regimes"] == ["stress", "trend"]
     assert sum(row["closed_trades"] for row in breakdown.values()) == 4
     assert sum(row["realized_net_pnl_usd"] for row in breakdown.values()) == pytest.approx(
         strategy["realized_net_pnl_usd"]
@@ -99,6 +100,23 @@ def test_missing_or_invalid_entry_notional_is_not_fabricated() -> None:
     assert stats["profit_factor"] == 0.0
     assert stats["gross_entry_turnover_usd"] is None
     assert stats["entry_notional_eligible_trades"] == 0
+
+
+
+def test_unrecognized_regime_does_not_falsely_satisfy_coverage_gate() -> None:
+    events = [
+        _event(START, "OPEN", "BTC/USD", entry_regime="trend", notional=10.0),
+        _event(START, "OPEN", "ETH/USD", entry_regime="invented", notional=10.0),
+        _event(START + timedelta(minutes=1), "SIGNAL_CLOSE", "BTC/USD", realized_pnl=1.0),
+        _event(START + timedelta(minutes=2), "SIGNAL_CLOSE", "ETH/USD", realized_pnl=1.0),
+    ]
+    result = compare_forward_cohort(events, {}, [START, START + timedelta(hours=1)])
+    strategy = result["versions"]["v3.5"]
+
+    assert strategy["entry_regimes"] == ["trend"]
+    assert strategy["regime_breakdown"]["unknown"]["closed_trades"] == 1
+    assert "insufficient_regime_coverage" in result["promotion_blockers"]
+    assert result["promotion_ready"] is False
 
 
 def test_no_post_policy_runtime_has_no_regime_projection() -> None:
