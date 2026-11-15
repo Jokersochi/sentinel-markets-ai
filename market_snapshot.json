@@ -1,1 +1,36 @@
-{"schema_version":1,"generated_at":"2026-09-20T21:12:11.372Z","market_open":false,"source":"alpaca_chatgpt_executable_bridge","quotes":{"BTC/USD":{"bid":80607.495,"ask":80632.969,"bid_size":0.00100542,"ask_size":0.0009952,"timestamp":"2026-09-20T21:12:06.391693+00:00","last_trade_timestamp":"2026-09-20T21:11:29.472590+00:00","change_percent_24h":-0.7867707553767866,"asset_class":"crypto"},"ETH/USD":{"bid":2611.744,"ask":2612.52,"bid_size":0.033451,"ask_size":0.03313,"timestamp":"2026-09-20T21:11:51.931939+00:00","last_trade_timestamp":"2026-09-20T21:05:13.461168+00:00","change_percent_24h":-0.4044559674064918,"asset_class":"crypto"},"SOL/USD":{"bid":109.13,"ask":109.23,"bid_size":0.9466,"ask_size":0.953038,"timestamp":"2026-09-20T21:12:07.131479+00:00","last_trade_timestamp":"2026-09-20T21:11:20.250574+00:00","change_percent_24h":-1.4698858157370598,"asset_class":"crypto"}},"observability":{"paper_trading_only":true,"feeds":{"crypto":"us","equity":"iex"},"requested_symbols":{"crypto":["BTC/USD","ETH/USD","SOL/USD"],"equity":["SPY","QQQ","IWM","DIA","XLK","XLF","XLE","XLV","GLD","SLV","GDX","TLT","HYG","LQD","EEM","USO"]},"accepted_symbols":{"crypto":["BTC/USD","ETH/USD","SOL/USD"],"equity":[]},"rejected_symbols":{"crypto":{},"equity":{}},"coverage":{"crypto":{"requested":3,"accepted":3,"rejected":0,"fraction":1},"equity":{"requested":16,"accepted":0,"rejected":0,"fraction":0}},"freshness_limits_seconds":{"crypto_quote":300,"crypto_trade_or_traded_minute_bar":600,"etf_quote":120,"future_timestamp_tolerance":60},"max_spread_bps":25,"validation_mode":"fail_closed","status":"closed_market_crypto_only","market_clock":{"timestamp":"2026-09-20T17:12:11.372993-04:00","is_open":false,"next_open":"2026-09-21T09:30:00-04:00","next_close":"2026-09-21T16:00:00-04:00"},"validation":{"BTC/USD":{"spread_bps":3.159752752882426,"quote_age_seconds":4.981,"latest_trade_age_seconds":41.9,"accepted":true},"ETH/USD":{"spread_bps":2.970753392247558,"quote_age_seconds":19.441,"latest_trade_age_seconds":417.911,"accepted":true},"SOL/USD":{"spread_bps":9.159186664224997,"quote_age_seconds":4.241,"latest_trade_age_seconds":51.122,"accepted":true}},"change_percent_24h_method":"latest_trade_vs_previous_daily_close"}}
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-15T23:45:50.816791+00:00",
+  "market_open": false,
+  "source": "alpaca_iex",
+  "quotes": {},
+  "observability": {
+    "feed": "iex",
+    "market_clock_timestamp": "2026-11-15T18:45:50.816791-05:00",
+    "next_open": "2026-11-16T09:30:00-05:00",
+    "next_close": "2026-11-16T16:00:00-05:00",
+    "requested_symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA",
+      "XLK",
+      "XLF",
+      "XLE",
+      "XLV",
+      "GLD",
+      "SLV",
+      "GDX",
+      "TLT",
+      "HYG",
+      "LQD",
+      "EEM",
+      "USO"
+    ],
+    "quote_max_age_seconds": 900,
+    "quote_max_spread_bps": 25,
+    "status": "market_closed",
+    "paper_trading_only": true,
+    "bridge": "ChatGPT Alpaca read-only market clock"
+  }
+}
