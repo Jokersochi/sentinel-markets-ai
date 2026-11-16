@@ -106,9 +106,9 @@ def test_clean_live_trend_can_open_independent_v310_paper_position() -> None:
 
 
 def test_costx2_and_extra_spread_budget_rejects_marginal_opportunity() -> None:
-    # Normal 2-side commission/spread would fit 0.9% ATR, but doubled
+    # Normal 2-side commission/spread would fit 0.8% ATR, but doubled
     # commissions + an additional spread buffer do not.
-    decision = _decision(feature=_feature(atr_pct=0.009))
+    decision = _decision(feature=_feature(atr_pct=0.008))
     assert decision.action is Action.HOLD
     assert decision.reason == "forward_cost_quality_gate"
     assert _decision(commission_rate=0.008).action is Action.HOLD
