@@ -26,7 +26,8 @@ from .research_strategies import ResearchStrategyRegistry
 from .store import RuntimeStore
 from .trailing import trailing_stop_adjustment
 from .v28 import V28_MAX_POSITIONS, next_global_rotation_decision
-from .v29 import V29_MAX_POSITIONS, next_expanded_crypto_decision
+from .v29 import V29_MAX_POSITIONS
+from .v310 import next_forward_cost_guard_decision
 
 
 @dataclass(slots=True)
@@ -248,11 +249,16 @@ class PaperRuntime:
             started_at,
             v28_held_symbols=set(accounts["v2.8"].positions),
             v29_held_symbols=set(accounts["v2.9"].positions),
+            v310_held_symbols=set(accounts["v3.10"].positions),
             commission_rate=engine.broker.commission_rate,
         )
 
         for version, decision in decisions.items():
             account = accounts[version]
+            # Retire v2.9 prospectively. Never reset its drawdown protection or
+            # re-enter it, even if the persisted risk guard is manually changed.
+            if version == "v2.9":
+                continue
             multi_position_versions = {"v2.8", "v2.9"}
             blocks_additional_position = (
                 bool(account.positions) and version not in multi_position_versions
@@ -423,6 +429,7 @@ class PaperRuntime:
         *,
         v28_held_symbols: set[str] | None = None,
         v29_held_symbols: set[str] | None = None,
+        v310_held_symbols: set[str] | None = None,
         commission_rate: float = 0.001,
     ) -> dict[str, StrategyDecision]:
         legacy_symbols = {instrument.symbol for instrument in DEFAULT_UNIVERSE}
@@ -433,12 +440,6 @@ class PaperRuntime:
             symbol: quote for symbol, quote in quotes.items() if symbol in legacy_symbols
         }
         values = list(legacy_features.values())
-        v29_features = [
-            feature for symbol, feature in features.items() if symbol in V29_CRYPTO_SYMBOLS
-        ]
-        v29_quotes = {
-            symbol: quote for symbol, quote in quotes.items() if symbol in V29_CRYPTO_SYMBOLS
-        }
         control = [item for item in values if item.symbol in {"BTC/USD", "ETH/USD"}]
         eth = legacy_features.get("ETH/USD")
         pair_first = self._pair_feature(legacy_features, histories)
@@ -456,11 +457,16 @@ class PaperRuntime:
             ),
             "v2.7": StrategyRegistry.random_control(now=now, eligible_quotes=legacy_quotes),
             "v2.8": next_global_rotation_decision(values, held_symbols=v28_held_symbols or set()),
-            "v2.9": next_expanded_crypto_decision(
-                v29_features,
-                v29_quotes,
-                held_symbols=v29_held_symbols or set(),
+            # Keep original v2.9 logic available for offline auditing in v29.py,
+            # but never issue new v2.9 runtime entries after retirement.
+            "v2.9": StrategyDecision("v2.9", Action.HOLD, reason="retired_after_max_drawdown"),
+            "v3.10": next_forward_cost_guard_decision(
+                features,
+                histories,
+                quotes,
+                now=now,
                 commission_rate=commission_rate,
+                held_symbols=v310_held_symbols or set(),
             ),
             "v3.0": ResearchStrategyRegistry.quantconnect_momentum(values),
             "v3.1": ResearchStrategyRegistry.freqtrade_ema_trend(legacy_features, histories),
