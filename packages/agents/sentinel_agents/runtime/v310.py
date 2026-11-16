@@ -68,7 +68,9 @@ def next_forward_cost_guard_decision(
             continue
         if quote.asset_class.value != "crypto" or not quote.market_open:
             continue
-        if quote.timestamp.utcoffset() is None or quote.timestamp > now:
+        # The async Kraken response may arrive seconds after cycle start.
+        # Reject timestamps beyond the two-minute in-flight request window.
+        if quote.timestamp.utcoffset() is None or quote.timestamp > now + MAX_QUOTE_AGE:
             continue
         if now - quote.timestamp > MAX_QUOTE_AGE:
             continue
