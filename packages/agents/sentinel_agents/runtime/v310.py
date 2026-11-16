@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 
-from sentinel_agents.lab import Action, MarketFeatures, MarketQuote, Regime, Side, StrategyDecision
+from sentinel_agents.lab import (
+    Action,
+    MarketFeatures,
+    MarketQuote,
+    Regime,
+    Side,
+    StrategyDecision,
+)
 
 from .market_data import V29_CRYPTO_SYMBOLS
 from .models import MarketObservation
@@ -133,7 +140,7 @@ def _is_live_history(history: list[MarketObservation], now: datetime) -> bool:
         return False
     if any(item.source != "kraken_public_topbook" for item in recent):
         return False
-    if any(right.captured_at <= left.captured_at for left, right in zip(recent, recent[1:])):
+    if any(right.captured_at <= left.captured_at for left, right in zip(recent, recent[1:], strict=False)):
         return False
     return now - recent[-1].captured_at <= MAX_OBSERVATION_AGE
 
