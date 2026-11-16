@@ -165,4 +165,5 @@ def test_forward_strategies_can_use_expanded_crypto_assets() -> None:
     )
     assert decisions["v2.1"].symbol == "LINK/USD"
     assert decisions["v2.2"].symbol == "LINK/USD"
-    assert decisions["v2.9"].symbol == "LINK/USD"
+    assert decisions["v2.9"].action is Action.HOLD
+    assert decisions["v2.9"].reason == "retired_after_max_drawdown"

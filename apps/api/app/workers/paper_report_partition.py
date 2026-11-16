@@ -44,7 +44,7 @@ def partition_report(
         elif group == "research":
             research.append(item)
 
-    activity_versions = {"v2.9", "v3.7", "v3.8", "v3.9"}
+    activity_versions = {"v2.9", "v3.7", "v3.8", "v3.9", "v3.10"}
     activity = [item for item in research if item.get("version") in activity_versions]
 
     payload["strategies"] = [*main, *research]
