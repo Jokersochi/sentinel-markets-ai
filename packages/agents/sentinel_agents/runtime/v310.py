@@ -133,6 +133,12 @@ def next_forward_cost_guard_decision(
 def _is_live_history(history: list[MarketObservation], now: datetime) -> bool:
     if len(history) < MIN_LIVE_SAMPLES:
         return False
+    # Future or timezone-ambiguous records anywhere in the feature window
+    # must not influence even indirectly derived feature scores.
+    if any(item.captured_at.utcoffset() is None for item in history):
+        return False
+    if any(item.captured_at > now for item in history):
+        return False
     recent = history[-MIN_LIVE_SAMPLES:]
     if any(item.captured_at.utcoffset() is None for item in recent):
         return False
@@ -140,7 +146,10 @@ def _is_live_history(history: list[MarketObservation], now: datetime) -> bool:
         return False
     if any(item.source != "kraken_public_topbook" for item in recent):
         return False
-    if any(right.captured_at <= left.captured_at for left, right in zip(recent, recent[1:], strict=False)):
+    if any(
+        right.captured_at <= left.captured_at
+        for left, right in zip(recent, recent[1:], strict=False)
+    ):
         return False
     return now - recent[-1].captured_at <= MAX_OBSERVATION_AGE
 
