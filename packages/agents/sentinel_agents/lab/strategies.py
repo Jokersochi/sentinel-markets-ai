@@ -76,6 +76,12 @@ SPECS: dict[str, StrategySpec] = {
         RiskLimits(0.0012, 0.0020, 0.12, 0.45, 0.008, 0.012, 0.035, 0.050),
         "research",
     ),
+    "v3.10": StrategySpec(
+        "v3.10",
+        "forward_cost_stressed_trend",
+        RiskLimits(0.0010, 0.0015, 0.10, 0.10, 0.002, 0.006, 0.020, 0.030),
+        "research",
+    ),
     "v3.0": StrategySpec(
         "v3.0",
         "qc_inspired_momentum_rotation",
