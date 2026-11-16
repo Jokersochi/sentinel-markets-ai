@@ -122,6 +122,15 @@ def should_exit_position(
             return ExitDecision(True, "expanded_crypto_trend_time_stop")
         return ExitDecision(False)
 
+    if version == "v3.10":
+        if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+            return ExitDecision(True, "forward_trend_regime_lost")
+        if _signal_reversed(position.side, feature.trend_score):
+            return ExitDecision(True, "forward_trend_reversed")
+        if age >= timedelta(hours=36):
+            return ExitDecision(True, "forward_trend_time_stop")
+        return ExitDecision(False)
+
     if version == "v3.0":
         if not feature.absolute_trend_positive or feature.regime in {Regime.STRESS, Regime.MIXED}:
             return ExitDecision(True, "research_momentum_lost")
