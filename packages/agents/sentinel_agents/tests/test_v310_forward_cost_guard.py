@@ -11,6 +11,7 @@ from sentinel_agents.lab import (
     Position,
     Regime,
     Side,
+    StrategyDecision,
 )
 from sentinel_agents.runtime.exits import should_exit_position
 from sentinel_agents.runtime.models import MarketObservation
@@ -82,7 +83,7 @@ def _decision(
     history: list[MarketObservation] | None = None,
     commission_rate: float = 0.001,
     held_symbols: set[str] | None = None,
-):
+) -> StrategyDecision:
     return next_forward_cost_guard_decision(
         {"LINK/USD": feature or _feature()},
         {"LINK/USD": history if history is not None else _history()},
