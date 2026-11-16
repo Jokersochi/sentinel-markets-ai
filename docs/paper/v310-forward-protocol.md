@@ -33,7 +33,7 @@ restart its ledger. Historical v2-v2.9 settings and accounts remain untouched.
   2x this combined adverse cost budget. ATR and recent momentum are
   *opportunity proxies*, never a guaranteed future move or proof of edge.
 - Concentration: at most one crypto position, maximum 10% gross capital
-  in a position, 0.1% requested stop risk, 0.3% account peak-drawdown stop.
+  in a position, 0.1% requested stop risk, 3% account peak-drawdown stop.
   Exits are existing executable stops, lost regime, reversed trend or
   36-hour time stop; gap risk remains and is not hidden.
 - A new account is created only from the actual live PAPER runtime. No money,
