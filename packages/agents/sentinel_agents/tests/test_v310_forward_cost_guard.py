@@ -146,6 +146,18 @@ def test_no_future_samples_and_no_reconstructed_history() -> None:
 
 def test_stale_quote_wide_spread_and_shallow_book_fail_closed() -> None:
     assert _decision(quote=_quote(age_minutes=3)).action is Action.HOLD
+    future_quote = MarketQuote(
+        symbol="LINK/USD",
+        asset_class=AssetClass.CRYPTO,
+        timestamp=NOW + timedelta(minutes=3),
+        bid=117.49,
+        ask=117.51,
+        bid_size=200.0,
+        ask_size=200.0,
+        market_open=True,
+        last_trade_timestamp=NOW,
+    )
+    assert _decision(quote=future_quote).action is Action.HOLD
     assert _decision(quote=_quote(ask=118.0)).action is Action.HOLD
     assert _decision(quote=_quote(bid_size=0.01)).action is Action.HOLD
     assert _decision(quote=_quote(ask_size=0.01)).action is Action.HOLD
