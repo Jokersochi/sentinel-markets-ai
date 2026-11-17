@@ -69,10 +69,7 @@ def next_liquidity_probe_decision(
         recent = history[-MIN_LIVE_HISTORY:]
         if any(item.source != "kraken_public_topbook" for item in recent):
             continue
-        if any(
-            item.captured_at.utcoffset() is None or item.captured_at > now
-            for item in recent
-        ):
+        if any(item.captured_at.utcoffset() is None or item.captured_at > now for item in recent):
             continue
         if any(
             later.captured_at <= earlier.captured_at
@@ -121,7 +118,7 @@ def next_liquidity_probe_decision(
             continue
 
         liquidity_score = min(1.0, order_usd / MAX_ENTRY_USD)
-        quality_score = (1.0 - quote.spread_pct / MAX_SPREAD_PCT)
+        quality_score = 1.0 - quote.spread_pct / MAX_SPREAD_PCT
         rank = liquidity_score * quality_score * (0.5 + 0.5 * min(proxy, 1.0))
         candidates.append((rank, symbol, side, order_usd, stop_distance))
 
