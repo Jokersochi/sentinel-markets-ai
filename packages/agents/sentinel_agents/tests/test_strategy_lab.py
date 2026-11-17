@@ -72,6 +72,7 @@ def test_all_strategy_versions_registered() -> None:
         "v3.8",
         "v3.9",
         "v3.10",
+        "v3.11",
     }
     frozen_main = {
         "v2",
