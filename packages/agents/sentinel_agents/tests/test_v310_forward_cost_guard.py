@@ -190,3 +190,48 @@ def test_paper_exit_is_explicit_and_does_not_override_risk_stops() -> None:
     )
     assert exit_decision.close
     assert exit_decision.reason == "forward_trend_time_stop"
+
+
+def test_diagnostic_trace_does_not_change_cost_stressed_entry_policy() -> None:
+    outcomes: dict[str, str] = {}
+    passing = next_forward_cost_guard_decision(
+        {"LINK/USD": _feature()},
+        {"LINK/USD": _history()},
+        {"LINK/USD": _quote()},
+        now=NOW,
+        commission_rate=0.001,
+        held_symbols=set(),
+        gate_outcomes=outcomes,
+    )
+    assert passing.action is Action.OPEN
+    assert outcomes["LINK/USD"] == "eligible"
+
+    outcomes.clear()
+    failing = next_forward_cost_guard_decision(
+        {"LINK/USD": _feature(atr_pct=0.008)},
+        {"LINK/USD": _history()},
+        {"LINK/USD": _quote()},
+        now=NOW,
+        commission_rate=0.001,
+        held_symbols=set(),
+        gate_outcomes=outcomes,
+    )
+    assert failing.action is Action.HOLD
+    assert failing.reason == "forward_cost_quality_gate"
+    assert outcomes["LINK/USD"] == "costx2_delay_budget_not_covered"
+
+
+def test_diagnostic_trace_exposes_missing_markets_without_synthetic_history() -> None:
+    outcomes: dict[str, str] = {}
+    decision = next_forward_cost_guard_decision(
+        {},
+        {},
+        {},
+        now=NOW,
+        commission_rate=0.001,
+        held_symbols=set(),
+        gate_outcomes=outcomes,
+    )
+    assert decision.action is Action.HOLD
+    assert len(outcomes) == 11
+    assert set(outcomes.values()) == {"missing_eligible_market_inputs"}

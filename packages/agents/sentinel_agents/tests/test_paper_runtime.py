@@ -195,6 +195,8 @@ async def test_runtime_persists_all_strategy_accounts(tmp_path: Path) -> None:
     assert summary.status in {"ok", "degraded"}
     assert len(store.observations) == 3
     assert len(store.runs) == 1
+    assert summary.decisions["v3.10"].startswith("forward_cost_quality_gate; gate_outcomes=")
+    assert "missing_eligible_market_inputs:" in summary.decisions["v3.10"]
     for version in SPECS:
         assert ledger.load_account(version) is not None
     latest = ledger.latest_record()

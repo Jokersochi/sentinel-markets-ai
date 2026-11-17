@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -242,6 +243,7 @@ class PaperRuntime:
         eligible_features = {
             symbol: feature for symbol, feature in features.items() if symbol in eligible_quotes
         }
+        v310_gate_outcomes: dict[str, str] = {}
         decisions = self._decisions(
             eligible_features,
             eligible_quotes,
@@ -250,6 +252,7 @@ class PaperRuntime:
             v28_held_symbols=set(accounts["v2.8"].positions),
             v29_held_symbols=set(accounts["v2.9"].positions),
             v310_held_symbols=set(accounts["v3.10"].positions),
+            v310_gate_outcomes=v310_gate_outcomes,
             commission_rate=engine.broker.commission_rate,
         )
 
@@ -332,6 +335,10 @@ class PaperRuntime:
         if not batch.quotes:
             status = "failed"
         decision_reasons = {version: decision.reason for version, decision in decisions.items()}
+        if v310_gate_outcomes and decisions["v3.10"].action is Action.HOLD:
+            counts = Counter(v310_gate_outcomes.values())
+            details = ",".join(f"{reason}:{counts[reason]}" for reason in sorted(counts))
+            decision_reasons["v3.10"] += f"; gate_outcomes={details}"
         for version, reason in lifecycle_reasons.items():
             next_reason = decision_reasons.get(version, "none")
             decision_reasons[version] = f"closed:{reason}; next={next_reason}"
@@ -430,6 +437,7 @@ class PaperRuntime:
         v28_held_symbols: set[str] | None = None,
         v29_held_symbols: set[str] | None = None,
         v310_held_symbols: set[str] | None = None,
+        v310_gate_outcomes: dict[str, str] | None = None,
         commission_rate: float = 0.001,
     ) -> dict[str, StrategyDecision]:
         legacy_symbols = {instrument.symbol for instrument in DEFAULT_UNIVERSE}
@@ -467,6 +475,7 @@ class PaperRuntime:
                 now=now,
                 commission_rate=commission_rate,
                 held_symbols=v310_held_symbols or set(),
+                gate_outcomes=v310_gate_outcomes,
             ),
             "v3.0": ResearchStrategyRegistry.quantconnect_momentum(values),
             "v3.1": ResearchStrategyRegistry.freqtrade_ema_trend(legacy_features, histories),
