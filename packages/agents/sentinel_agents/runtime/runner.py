@@ -271,9 +271,7 @@ class PaperRuntime:
             )
             v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
             v29_at_capacity = version == "v2.9" and len(account.positions) >= V29_MAX_POSITIONS
-            v311_at_capacity = (
-                version == "v3.11" and len(account.positions) >= V311_MAX_POSITIONS
-            )
+            v311_at_capacity = version == "v3.11" and len(account.positions) >= V311_MAX_POSITIONS
             if (
                 decision.action is not Action.OPEN
                 or blocks_additional_position
