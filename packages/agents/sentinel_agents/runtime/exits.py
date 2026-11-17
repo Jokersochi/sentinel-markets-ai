@@ -122,6 +122,13 @@ def should_exit_position(
             return ExitDecision(True, "expanded_crypto_trend_time_stop")
         return ExitDecision(False)
 
+    if version == "v3.11":
+        # Fixed holding window for a small execution-control cohort.
+        # Stops and portfolio drawdown protection are processed independently.
+        if age >= timedelta(hours=3):
+            return ExitDecision(True, "liquidity_probe_time_stop")
+        return ExitDecision(False)
+
     if version == "v3.10":
         if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
             return ExitDecision(True, "forward_trend_regime_lost")
