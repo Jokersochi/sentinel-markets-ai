@@ -41,7 +41,12 @@ def evaluate_snapshot(
     if generated_at is None:
         return SnapshotFreshness(False, "missing_generated_at", None, None, 0)
 
-    generated_age = max(0.0, (now.astimezone(UTC) - generated_at).total_seconds())
+    raw_generated_age = (now.astimezone(UTC) - generated_at).total_seconds()
+    # Match the producer's 60-second tolerance for clock skew. A snapshot
+    # farther in the future must never qualify as fresh.
+    if raw_generated_age < -60:
+        return SnapshotFreshness(False, "snapshot_from_future", raw_generated_age, None, 0)
+    generated_age = max(0.0, raw_generated_age)
     market_open_raw = payload.get("market_open")
     market_open = market_open_raw if isinstance(market_open_raw, bool) else None
 
@@ -81,8 +86,10 @@ def evaluate_snapshot(
         timestamp = _parse_timestamp(raw_quote.get("timestamp"))
         if timestamp is None:
             continue
-        age = max(0.0, (now.astimezone(UTC) - timestamp).total_seconds())
-        if age <= max_age_seconds:
+        age = (now.astimezone(UTC) - timestamp).total_seconds()
+        # A future-dated quote outside the producer's clock-skew allowance
+        # cannot satisfy the minimum fresh-equity coverage requirement.
+        if -60 <= age <= max_age_seconds:
             fresh_equity += 1
 
     if fresh_equity < min_fresh_equity_quotes:

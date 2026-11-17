@@ -90,3 +90,45 @@ def test_stale_snapshot_is_never_ready() -> None:
     )
     assert not result.ready
     assert result.reason == "snapshot_stale"
+
+
+def test_future_generated_at_cannot_bypass_snapshot_freshness() -> None:
+    result = evaluate_snapshot(
+        _payload(generated_age=-61, market_open=False, quote_ages=[]),
+        now=NOW,
+        max_age_seconds=120,
+        min_fresh_equity_quotes=12,
+    )
+    assert not result.ready
+    assert result.reason == "snapshot_from_future"
+    assert result.generated_age_seconds == -61
+
+
+def test_future_dated_quotes_cannot_satisfy_equity_coverage() -> None:
+    result = evaluate_snapshot(
+        _payload(generated_age=30, market_open=True, quote_ages=[30] * 11 + [-61]),
+        now=NOW,
+        max_age_seconds=120,
+        min_fresh_equity_quotes=12,
+    )
+    assert not result.ready
+    assert result.reason == "insufficient_fresh_equity_quotes"
+    assert result.fresh_equity_quotes == 11
+
+
+def test_clock_skew_up_to_60_seconds_is_tolerated() -> None:
+    closed = evaluate_snapshot(
+        _payload(generated_age=-60, market_open=False, quote_ages=[]),
+        now=NOW,
+        max_age_seconds=120,
+        min_fresh_equity_quotes=12,
+    )
+    open_market = evaluate_snapshot(
+        _payload(generated_age=30, market_open=True, quote_ages=[-60] * 12),
+        now=NOW,
+        max_age_seconds=120,
+        min_fresh_equity_quotes=12,
+    )
+    assert closed.ready
+    assert open_market.ready
+    assert open_market.fresh_equity_quotes == 12
