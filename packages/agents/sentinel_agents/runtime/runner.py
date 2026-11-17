@@ -29,6 +29,8 @@ from .trailing import trailing_stop_adjustment
 from .v28 import V28_MAX_POSITIONS, next_global_rotation_decision
 from .v29 import V29_MAX_POSITIONS
 from .v310 import next_forward_cost_guard_decision
+from .v311 import MAX_POSITIONS as V311_MAX_POSITIONS
+from .v311 import next_liquidity_probe_decision
 
 
 @dataclass(slots=True)
@@ -236,7 +238,7 @@ class PaperRuntime:
                 else:
                     closed_versions.add(version)
                     lifecycle_reasons[version] = exit_decision.reason
-                if version not in {"v2.8", "v2.9"}:
+                if version not in {"v2.8", "v2.9", "v3.11"}:
                     break
 
         eligible_quotes = self._eligible_quotes(engine, batch.quotes, started_at)
@@ -252,6 +254,7 @@ class PaperRuntime:
             v28_held_symbols=set(accounts["v2.8"].positions),
             v29_held_symbols=set(accounts["v2.9"].positions),
             v310_held_symbols=set(accounts["v3.10"].positions),
+            v311_held_symbols=set(accounts["v3.11"].positions),
             v310_gate_outcomes=v310_gate_outcomes,
             commission_rate=engine.broker.commission_rate,
         )
@@ -262,17 +265,21 @@ class PaperRuntime:
             # re-enter it, even if the persisted risk guard is manually changed.
             if version == "v2.9":
                 continue
-            multi_position_versions = {"v2.8", "v2.9"}
+            multi_position_versions = {"v2.8", "v2.9", "v3.11"}
             blocks_additional_position = (
                 bool(account.positions) and version not in multi_position_versions
             )
             v28_at_capacity = version == "v2.8" and len(account.positions) >= V28_MAX_POSITIONS
             v29_at_capacity = version == "v2.9" and len(account.positions) >= V29_MAX_POSITIONS
+            v311_at_capacity = (
+                version == "v3.11" and len(account.positions) >= V311_MAX_POSITIONS
+            )
             if (
                 decision.action is not Action.OPEN
                 or blocks_additional_position
                 or v28_at_capacity
                 or v29_at_capacity
+                or v311_at_capacity
                 or version in closed_versions
                 or version in blocked_versions
             ):
@@ -437,6 +444,7 @@ class PaperRuntime:
         v28_held_symbols: set[str] | None = None,
         v29_held_symbols: set[str] | None = None,
         v310_held_symbols: set[str] | None = None,
+        v311_held_symbols: set[str] | None = None,
         v310_gate_outcomes: dict[str, str] | None = None,
         commission_rate: float = 0.001,
     ) -> dict[str, StrategyDecision]:
@@ -468,6 +476,14 @@ class PaperRuntime:
             # Keep original v2.9 logic available for offline auditing in v29.py,
             # but never issue new v2.9 runtime entries after retirement.
             "v2.9": StrategyDecision("v2.9", Action.HOLD, reason="retired_after_max_drawdown"),
+            "v3.11": next_liquidity_probe_decision(
+                features,
+                histories,
+                quotes,
+                now=now,
+                commission_rate=commission_rate,
+                held_symbols=v311_held_symbols or set(),
+            ),
             "v3.10": next_forward_cost_guard_decision(
                 features,
                 histories,
