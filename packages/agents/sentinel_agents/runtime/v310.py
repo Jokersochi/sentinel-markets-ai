@@ -35,6 +35,7 @@ def next_forward_cost_guard_decision(
     now: datetime,
     commission_rate: float,
     held_symbols: set[str],
+    gate_outcomes: dict[str, str] | None = None,
 ) -> StrategyDecision:
     """Conservative economic/market-quality gates, NOT a proven alpha forecast.
 
@@ -47,71 +48,96 @@ def next_forward_cost_guard_decision(
     if now.utcoffset() is None or not 0 < commission_rate < 1:
         return StrategyDecision(VERSION, Action.HOLD, reason="invalid_runtime_inputs")
 
+    def record_gate(symbol: str, reason: str) -> None:
+        if gate_outcomes is not None:
+            gate_outcomes[symbol] = reason
+
     candidates: list[tuple[float, str, Side, float, float]] = []
     for symbol in sorted(V29_CRYPTO_SYMBOLS):
         feature = features.get(symbol)
         quote = quotes.get(symbol)
         history = histories.get(symbol, [])
         if feature is None or quote is None or feature.atr_pct is None:
+            record_gate(symbol, "missing_eligible_market_inputs")
             continue
         if not feature.feature_flags.get("reliable", False):
+            record_gate(symbol, "unreliable_features")
             continue
         if feature.regime not in {Regime.TREND, Regime.VOL_BREAKOUT}:
+            record_gate(symbol, "not_trend_regime")
             continue
         if abs(feature.trend_score) < 0.65 or feature.confirmations < 2:
+            record_gate(symbol, "insufficient_trend_confirmation")
             continue
         if feature.adx is None or feature.adx < 25:
+            record_gate(symbol, "weak_adx")
             continue
         if not 0 < feature.atr_pct < 1:
+            record_gate(symbol, "invalid_atr")
             continue
         if not _is_live_history(history, now):
+            record_gate(symbol, "insufficient_live_history")
             continue
         if quote.asset_class.value != "crypto" or not quote.market_open:
+            record_gate(symbol, "non_crypto_or_closed_market")
             continue
         # The async Kraken response may arrive seconds after cycle start.
         # Reject timestamps beyond the two-minute in-flight request window.
         if quote.timestamp.utcoffset() is None or quote.timestamp > now + MAX_QUOTE_AGE:
+            record_gate(symbol, "invalid_quote_time")
             continue
         if now - quote.timestamp > MAX_QUOTE_AGE:
+            record_gate(symbol, "stale_quote")
             continue
         if quote.bid <= 0 or quote.ask < quote.bid:
+            record_gate(symbol, "invalid_book_prices")
             continue
         if not 0 < quote.spread_pct <= MAX_SPREAD_PCT:
+            record_gate(symbol, "spread_too_wide")
             continue
 
         direction = 1 if feature.trend_score > 0 else -1
         if direction > 0 and not feature.absolute_trend_positive:
+            record_gate(symbol, "positive_trend_not_confirmed")
             continue
         if direction < 0 and not feature.absolute_trend_negative:
+            record_gate(symbol, "negative_trend_not_confirmed")
             continue
         side = Side.LONG if direction > 0 else Side.SHORT
         if feature.z_score is not None and direction * feature.z_score > 2.0:
+            record_gate(symbol, "overextended_z_score")
             continue
 
         recent = history[-MIN_LIVE_SAMPLES:]
         prices = [observation.midpoint for observation in recent]
         if _persistent_ema_direction(prices) != direction:
+            record_gate(symbol, "ema_persistence_not_confirmed")
             continue
         six_step_move = prices[-1] / prices[-7] - 1.0
         if direction * six_step_move <= 0:
+            record_gate(symbol, "recent_momentum_reversed")
             continue
 
         if quote.bid_size is None or quote.ask_size is None:
+            record_gate(symbol, "missing_executable_book_size")
             continue
         entry_price = quote.ask if side is Side.LONG else quote.bid
         expected_quantity = TEST_NOTIONAL_USD / entry_price
         if min(quote.bid_size, quote.ask_size) < MIN_BOOK_DEPTH_MULTIPLE * expected_quantity:
+            record_gate(symbol, "insufficient_book_depth")
             continue
 
         stressed_cost_pct = 4.0 * commission_rate + 2.0 * quote.spread_pct
         opportunity_proxy_pct = min(feature.atr_pct, abs(six_step_move))
         if opportunity_proxy_pct < STRESSED_COST_COVERAGE * stressed_cost_pct:
+            record_gate(symbol, "costx2_delay_budget_not_covered")
             continue
 
         cost_coverage = opportunity_proxy_pct / stressed_cost_pct
         ranking = abs(feature.trend_score) * cost_coverage
         stop_distance = max(1.5 * feature.atr_pct, 0.005)
         candidates.append((ranking, symbol, side, cost_coverage, stop_distance))
+        record_gate(symbol, "eligible")
 
     if not candidates:
         return StrategyDecision(VERSION, Action.HOLD, reason="forward_cost_quality_gate")
