@@ -37,7 +37,7 @@ from app.services.paper.risk import (
     RiskState,
     evaluate_order,
 )
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -88,19 +88,41 @@ class PaperTradingService:
     def _now(self) -> datetime:
         return self._fixed_now or datetime.now(UTC)
 
+    async def _initialization_lock(self, key: str) -> None:
+        """Serialize first-time creation until the caller commits or rolls back."""
+        if self._session.get_bind().dialect.name == "postgresql":
+            await self._session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": key},
+            )
+
+    async def _existing_account(self, owner_id: str) -> tuple[PaperAccount, RiskProfile] | None:
+        existing = await self._session.scalar(
+            select(PaperAccount).where(PaperAccount.owner_id == owner_id)
+        )
+        if existing is None:
+            return None
+        profile = await self._session.get(RiskProfile, existing.risk_profile_id)
+        if profile is None:
+            raise PaperTradingError("PROFILE_MISSING", "Paper risk profile is missing", 500)
+        return existing, profile
+
     async def ensure_account(self, owner_id: str) -> tuple[PaperAccount, RiskProfile]:
         """Return an owner account, creating the configured profile/account once."""
 
         if not owner_id:
             raise PaperTradingError("OWNER_SUB_REQUIRED", "Owner JWT subject is required", 401)
-        existing = await self._session.scalar(
-            select(PaperAccount).where(PaperAccount.owner_id == owner_id)
-        )
+        existing = await self._existing_account(owner_id)
         if existing is not None:
-            profile = await self._session.get(RiskProfile, existing.risk_profile_id)
-            if profile is None:
-                raise PaperTradingError("PROFILE_MISSING", "Paper risk profile is missing", 500)
-            return existing, profile
+            return existing
+
+        # Lock owners before profiles so different owners can safely share a new profile.
+        await self._initialization_lock(f"sentinel:paper:account:{owner_id}")
+        existing = await self._existing_account(owner_id)
+        if existing is not None:
+            return existing
+
+        await self._initialization_lock(f"sentinel:paper:profile:{self._settings.paper_profile}:1")
 
         now = self._now()
         profile = await self._session.scalar(
