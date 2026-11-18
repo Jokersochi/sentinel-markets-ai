@@ -13,8 +13,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 
 def _workflow_schedule(path: str) -> tuple[int, str]:
     source = (_REPO_ROOT / ".github" / "workflows" / path).read_text(encoding="utf-8")
-    matches = re.findall(r'^    - cron: "([0-9]{1,2}) \\* \\* \\* \\*"$',
-                         source, flags=re.MULTILINE)
+    pattern = r'^    - cron: "([0-9]{1,2}) [*] [*] [*] [*]"$'
+    matches = re.findall(pattern, source, flags=re.MULTILINE)
     assert len(matches) == 1, f"expected one hourly UTC schedule in {path}"
     return int(matches[0]), source
 
