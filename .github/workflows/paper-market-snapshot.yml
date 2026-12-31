@@ -27,6 +27,8 @@ jobs:
       PYTHONPATH: apps/api:packages/agents:packages/data_providers:packages/shared
       APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
       APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+      LEGACY_ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+      LEGACY_ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
       PAPER_EQUITY_SNAPSHOT_MAX_AGE_SECONDS: "900"
       PAPER_EQUITY_SNAPSHOT_MAX_SPREAD_BPS: "25"
       PAPER_SNAPSHOT_HANDOFF_MAX_AGE_SECONDS: "120"
@@ -41,9 +43,16 @@ jobs:
           if [[ -n "${APCA_API_KEY_ID}" && -n "${APCA_API_SECRET_KEY}" ]]; then
             echo "available=true" >> "${GITHUB_OUTPUT}"
             echo "Alpaca GitHub credentials are configured"
+          elif [[ -n "${LEGACY_ALPACA_API_KEY}" && -n "${LEGACY_ALPACA_SECRET_KEY}" ]]; then
+            # Select a complete pair; never combine credentials from different naming schemes.
+            # Pass values through the runner environment file without printing them.
+            printf 'APCA_API_KEY_ID=%s\n' "${LEGACY_ALPACA_API_KEY}" >> "${GITHUB_ENV}"
+            printf 'APCA_API_SECRET_KEY=%s\n' "${LEGACY_ALPACA_SECRET_KEY}" >> "${GITHUB_ENV}"
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+            echo "Alpaca legacy credential names are configured"
           else
             echo "available=false" >> "${GITHUB_OUTPUT}"
-            echo "::notice::Alpaca GitHub credentials are absent; leaving paper-market-data untouched. The external real-market bridge remains the canonical handoff."
+            echo "::notice::No complete Alpaca credential pair: configure APCA_API_KEY_ID/APCA_API_SECRET_KEY or ALPACA_API_KEY/ALPACA_SECRET_KEY. Leaving paper-market-data untouched; auditing the external handoff."
           fi
 
       - name: Checkout main
@@ -148,3 +157,4 @@ jobs:
             echo "- Canonical producer: external Alpaca real-market bridge" >> "${GITHUB_STEP_SUMMARY}"
             echo "- External handoff audit: required; stale/missing handoff fails this workflow" >> "${GITHUB_STEP_SUMMARY}"
           fi
+
