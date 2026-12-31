@@ -14,30 +14,24 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ru">
-      <body style={{
-        margin: 0,
-        background: '#0f172a',
-        color: '#e2e8f0',
-        minHeight: '100vh',
-      }}>
-        <header style={{
-          padding: '1rem 2rem',
-          borderBottom: '1px solid #334155',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <Link href="/" style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#e2e8f0', textDecoration: 'none' }}>
+      <body>
+        <a href="#main-content" className="skip-link">
+          Перейти к содержимому
+        </a>
+        <header className="site-header">
+          <Link href="/" className="site-brand">
             Sentinel Markets AI
           </Link>
-          <nav style={{ display: 'flex', gap: '1.5rem' }}>
-            <Link href="/dashboard" style={{ color: '#94a3b8', textDecoration: 'none' }}>Dashboard</Link>
-            <Link href="/portfolio" style={{ color: '#94a3b8', textDecoration: 'none' }}>Portfolio</Link>
-            <Link href="/alerts" style={{ color: '#94a3b8', textDecoration: 'none' }}>Alerts</Link>
-            <Link href="/subscription" style={{ color: '#94a3b8', textDecoration: 'none' }}>Subscription</Link>
+          <nav aria-label="Основная навигация" className="site-nav">
+            <Link href="/dashboard">Обзор</Link>
+            <Link href="/portfolio">Портфель</Link>
+            <Link href="/alerts">Алерты</Link>
+            <Link href="/subscription">Подписка</Link>
           </nav>
         </header>
-        {children}
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
       </body>
     </html>
   )

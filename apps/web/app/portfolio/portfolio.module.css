@@ -3,6 +3,9 @@
 .safetyBanner > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .safetyBanner strong { letter-spacing: .08em; }
 .safetyError { border-color: #ef4444; background: #451a1a; color: #fee2e2; }
+.safetyUnverified { border-color: #d97706; background: #39280e; color: #fde7b0; }
+.safetyUnverified .lockIcon { color: #fbbf24; }
+.safetyError .lockIcon { color: #f87171; }
 .lockIcon { color: #35d399; font-size: 12px; }
 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 48px 2px 28px; }
 .hero h1 { margin: 3px 0 7px; font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1; }

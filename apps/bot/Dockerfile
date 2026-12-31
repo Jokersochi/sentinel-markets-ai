@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS base
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
@@ -9,20 +9,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN pip install --no-cache-dir uv
 
-COPY pyproject.toml .
-RUN uv sync --no-dev --no-install-project --frozen 2>/dev/null || uv sync --no-dev --no-install-project
+COPY pyproject.toml uv.lock ./
+RUN uv sync --no-dev --no-install-project --frozen
 
-COPY apps/bot ./apps/bot
-COPY apps/api/app ./apps/api/app
-COPY apps/api/alembic.ini ./apps/api/
-COPY apps/api/app/alembic ./apps/api/app/alembic
-COPY packages ./packages
-COPY scripts ./scripts
+FROM python:3.12-slim AS runtime
 
-ENV PYTHONPATH=/app/apps/api:/app/apps/bot:/app/packages/agents:/app/packages/data_providers:/app/packages/shared
+WORKDIR /app
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD python -c "import sys; sys.exit(0)"
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 1001 appgroup \
+    && useradd --system --uid 1001 --gid appgroup --create-home appuser
+
+COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
+COPY --chown=appuser:appgroup apps/bot ./apps/bot
+COPY --chown=appuser:appgroup apps/api/app ./apps/api/app
+COPY --chown=appuser:appgroup apps/api/alembic.ini ./apps/api/
+COPY --chown=appuser:appgroup apps/api/app/alembic ./apps/api/app/alembic
+COPY --chown=appuser:appgroup packages ./packages
+COPY --chown=appuser:appgroup scripts ./scripts
+
+RUN chmod +x /app/scripts/entrypoint-bot.sh
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH=/app/apps/api:/app/apps/bot:/app/packages/agents:/app/packages/data_providers:/app/packages/shared
+
+USER appuser
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
+    CMD python -c "import os, sys; exec(\"me = str(os.getpid())\\nfound = False\\nfor p in os.listdir('/proc'):\\n    if not p.isdigit() or p == me:\\n        continue\\n    try:\\n        parts = open(f'/proc/{p}/cmdline', 'rb').read().split(bytes([0]))\\n        if b'bot.main' in parts:\\n            found = True\\n            break\\n    except OSError:\\n        pass\\nsys.exit(0 if found else 1)\")"
 
 LABEL org.opencontainers.image.title="sentinel-markets-bot" \
       org.opencontainers.image.description="Sentinel Markets Telegram Bot" \

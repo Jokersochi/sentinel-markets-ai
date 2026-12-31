@@ -3,6 +3,7 @@
 from http import HTTPStatus
 from typing import Any
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,8 @@ from starlette.status import HTTP_405_METHOD_NOT_ALLOWED
 
 from app.core.analytics import Analytics
 from app.schemas.system import ErrorEnvelope, ErrorPayload
+
+logger = structlog.get_logger(__name__)
 
 
 def _request_route_template(request: Request) -> str:
@@ -57,6 +60,11 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception(
+            "unhandled_exception",
+            request_method=request.method,
+            request_path=_request_route_template(request),
+        )
         analytics = getattr(request.app.state, "analytics", None)
         if isinstance(analytics, Analytics):
             analytics.capture_exception(

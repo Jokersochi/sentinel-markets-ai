@@ -1,8 +1,8 @@
 'use client'
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 
+import { clearOwnerToken, readOwnerToken, writeOwnerToken } from '../../lib/auth-session'
 import {
   createPaperOrder,
   fetchPaperSnapshot,
@@ -12,8 +12,6 @@ import {
 } from './paper-api'
 import { DataState, PaperSnapshot, PROFILE_DEFAULTS } from './paper-types'
 import styles from './portfolio.module.css'
-
-const TOKEN_KEY = 'sentinel_owner_token'
 
 const money = (value: number): string =>
   new Intl.NumberFormat('en-US', {
@@ -116,7 +114,7 @@ export default function PaperDashboard() {
   }, [])
 
   useEffect(() => {
-    const stored = window.sessionStorage.getItem(TOKEN_KEY) ?? ''
+    const stored = readOwnerToken()
     setToken(stored)
     void load(stored)
   }, [load])
@@ -133,7 +131,7 @@ export default function PaperDashboard() {
     setLoginError('')
     try {
       const nextToken = await loginOwner(email.trim(), password)
-      window.sessionStorage.setItem(TOKEN_KEY, nextToken)
+      writeOwnerToken(nextToken)
       setToken(nextToken)
       setPassword('')
       await load(nextToken)
@@ -145,7 +143,7 @@ export default function PaperDashboard() {
   }
 
   const forgetToken = () => {
-    window.sessionStorage.removeItem(TOKEN_KEY)
+    clearOwnerToken()
     setToken('')
     setSnapshot(null)
     setState('unauthorized')
@@ -184,19 +182,34 @@ export default function PaperDashboard() {
   const unsafeServer = snapshot?.risk.realTradingAllowed === true
     || snapshot?.system.realTradingAllowed === true
     || (snapshot !== null && snapshot.system.tradingMode !== 'paper' && snapshot.system.tradingMode !== 'unknown')
+  const unverifiedMode = !unsafeServer && snapshot !== null && snapshot.system.tradingMode === 'unknown'
   const account = snapshot?.account
   const risk = snapshot?.risk
   const statistics = snapshot?.statistics
   const buyBlocked = orderSide === 'BUY'
     && Boolean(risk?.dailyStopActive || risk?.drawdownKillSwitch)
+  const bannerClassName = [
+    styles.safetyBanner,
+    unsafeServer ? styles.safetyError : unverifiedMode ? styles.safetyUnverified : '',
+  ].filter(Boolean).join(' ')
+  const bannerTitle = unsafeServer
+    ? 'ОШИБКА КОНФИГУРАЦИИ'
+    : unverifiedMode
+      ? 'РЕЖИМ НЕ ПОДТВЕРЖДЁН'
+      : 'PAPER ONLY'
+  const bannerDescription = unsafeServer
+    ? 'Сервер сообщил о доступности real trading. Операции не выполняются.'
+    : unverifiedMode
+      ? 'Сервер не подтвердил режим paper. Отправка заявок заблокирована до проверки.'
+      : 'Реальные деньги и брокерские заявки отключены'
 
   return (
-    <main className={styles.page}>
-      <section className={`${styles.safetyBanner} ${unsafeServer ? styles.safetyError : ''}`} aria-label="Режим торговли">
+    <div className={styles.page}>
+      <section className={bannerClassName} aria-label="Режим торговли">
         <div>
           <span className={styles.lockIcon} aria-hidden="true">●</span>
-          <strong>{unsafeServer ? 'ОШИБКА КОНФИГУРАЦИИ' : 'PAPER ONLY'}</strong>
-          <span>{unsafeServer ? 'Сервер сообщил о доступности real trading. Операции не выполняются.' : 'Реальные деньги и брокерские заявки отключены'}</span>
+          <strong>{bannerTitle}</strong>
+          <span>{bannerDescription}</span>
         </div>
         {snapshot && <span className={`${styles.workerBadge} ${snapshot.system.workerState === 'READY' ? styles.workerReady : styles.workerDegraded}`}>Worker: {snapshot.system.workerState}</span>}
         {token && <button type="button" className={styles.secondaryButton} onClick={forgetToken}>Завершить сессию</button>}
@@ -208,10 +221,6 @@ export default function PaperDashboard() {
           <h1>Paper-портфель</h1>
           <p>Фактические позиции, риск и журнал. Автообновление каждые 30 секунд.</p>
         </div>
-        <nav aria-label="Разделы приложения" className={styles.localNav}>
-          <Link href="/dashboard">Рынок</Link>
-          <Link href="/portfolio" aria-current="page">Paper-портфель</Link>
-        </nav>
       </header>
 
       {state === 'unauthorized' && (
@@ -354,7 +363,7 @@ export default function PaperDashboard() {
                   required
                 />
               </label>
-              <button type="submit" disabled={orderPending || unsafeServer || buyBlocked}>
+              <button type="submit" disabled={orderPending || unsafeServer || unverifiedMode || buyBlocked}>
                 {orderPending ? 'Проверяем risk engine…' : `Отправить PAPER ${orderSide}`}
               </button>
             </form>
@@ -422,6 +431,6 @@ export default function PaperDashboard() {
           {snapshot.unavailable.length > 0 && <p className={styles.degradedDetail} role="status">Не удалось получить: {snapshot.unavailable.join(', ')}. Для этих разделов показано безопасное пустое состояние, а не оценочные данные.</p>}
         </>
       )}
-    </main>
+    </div>
   )
 }

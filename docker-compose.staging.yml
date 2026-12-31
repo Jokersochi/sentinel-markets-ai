@@ -119,7 +119,7 @@ services:
     image: ${DOCKER_USERNAME}/sentinel-web:staging
     environment:
       NODE_ENV: production
-      INTERNAL_API_URL: http://nginx
+      INTERNAL_API_URL: http://api:8000
     restart: unless-stopped
     networks:
       - sentinel-network

@@ -127,7 +127,7 @@ export async function createPaperOrder(
 const settledValue = (result: PromiseSettledResult<unknown>): unknown =>
   result.status === 'fulfilled' ? result.value : {}
 
-const normalizeAccount = (raw: unknown): PaperAccount => {
+export const normalizeAccount = (raw: unknown): PaperAccount => {
   const value = objectValue(raw, 'account')
   return {
     profile: stringValue(value, ['profile', 'profile_name'], PROFILE_DEFAULTS.profile),
@@ -142,7 +142,7 @@ const normalizeAccount = (raw: unknown): PaperAccount => {
   }
 }
 
-const normalizeRisk = (raw: unknown): PaperRisk => {
+export const normalizeRisk = (raw: unknown): PaperRisk => {
   const value = objectValue(raw, 'risk')
   const dailyPnl = numberValue(value, ['daily_pnl_usd', 'daily_pnl'])
   return {
@@ -170,7 +170,7 @@ const normalizeRisk = (raw: unknown): PaperRisk => {
   }
 }
 
-const normalizeStatistics = (raw: unknown): PaperStatistics => {
+export const normalizeStatistics = (raw: unknown): PaperStatistics => {
   const value = objectValue(raw, 'statistics')
   const nullableMetric = (keys: string[]): number | null => {
     const candidate = first(value, keys)
@@ -195,7 +195,7 @@ const normalizeStatistics = (raw: unknown): PaperStatistics => {
   }
 }
 
-const normalizePositions = (raw: unknown): PaperPosition[] =>
+export const normalizePositions = (raw: unknown): PaperPosition[] =>
   arrayValue(raw, 'positions').map((value, index) => ({
     id: stringValue(value, ['id', 'position_id'], `position-${index}`),
     symbol: stringValue(value, ['symbol'], '—'),
@@ -209,7 +209,7 @@ const normalizePositions = (raw: unknown): PaperPosition[] =>
     unrealizedPnl: numberValue(value, ['unrealized_pnl_usd', 'unrealized_pnl']),
   }))
 
-const normalizeOrders = (raw: unknown): PaperOrder[] =>
+export const normalizeOrders = (raw: unknown): PaperOrder[] =>
   arrayValue(raw, 'orders').map((value, index) => ({
     id: stringValue(value, ['id', 'order_id'], `order-${index}`),
     symbol: stringValue(value, ['symbol'], '—'),
@@ -219,7 +219,7 @@ const normalizeOrders = (raw: unknown): PaperOrder[] =>
     createdAt: optionalString(value, ['requested_at', 'created_at', 'submitted_at']),
   }))
 
-const normalizeLedger = (raw: unknown): LedgerEntry[] =>
+export const normalizeLedger = (raw: unknown): LedgerEntry[] =>
   arrayValue(raw, 'entries').map((value, index) => ({
     id: stringValue(value, ['id', 'entry_id'], `entry-${index}`),
     event: stringValue(value, ['event', 'entry_type', 'description', 'account_code'], 'Ledger entry'),
@@ -230,7 +230,7 @@ const normalizeLedger = (raw: unknown): LedgerEntry[] =>
     createdAt: optionalString(value, ['created_at', 'recorded_at']),
   }))
 
-const normalizeReconciliation = (raw: unknown): Reconciliation => {
+export const normalizeReconciliation = (raw: unknown): Reconciliation => {
   const value = objectValue(raw, 'reconciliation')
   const expectedCash = numberValue(value, ['expected_cash_usd'])
   const actualCash = numberValue(value, ['actual_cash_usd'])
@@ -248,7 +248,7 @@ const normalizeReconciliation = (raw: unknown): Reconciliation => {
   }
 }
 
-const normalizePilot = (raw: unknown): PilotStatus => {
+export const normalizePilot = (raw: unknown): PilotStatus => {
   const value = objectValue(raw, 'pilot')
   const progress = isObject(value.progress) ? value.progress : value
   const runs = Array.isArray(value.runs) ? value.runs.filter(isObject) : []
@@ -273,7 +273,7 @@ const normalizePilot = (raw: unknown): PilotStatus => {
   }
 }
 
-const normalizeSystem = (raw: unknown): SystemStatus => {
+export const normalizeSystem = (raw: unknown): SystemStatus => {
   const value = objectValue(raw, 'system')
   const worker = isObject(value.worker) ? value.worker : {}
   return {

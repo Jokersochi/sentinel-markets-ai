@@ -10,7 +10,7 @@ repos:
     rev: v1.15.0
     hooks:
       - id: mypy
-        args: [apps/api, apps/bot, packages]
+        args: [apps/api, apps/bot, apps/worker, packages]
         additional_dependencies:
           - pydantic
           - pydantic-settings

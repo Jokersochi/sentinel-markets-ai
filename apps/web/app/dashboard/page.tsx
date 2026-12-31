@@ -1,81 +1,149 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import axios from 'axios'
-import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { apiFetch } from '../../lib/api-client'
 
 interface PriceQuote {
+  symbol: string
   price: number
-  change_24h: number
+  change_percent_24h: number | null
+  source?: string
 }
 
-const SYMBOLS = ['BTC', 'ETH', 'SOL', 'AAPL', 'GOOGL'] as const
+const SYMBOLS = ['BTC', 'ETH', 'SOL'] as const
+type SupportedSymbol = (typeof SYMBOLS)[number]
 
 export default function Dashboard() {
-  const [quotes, setQuotes] = useState<Record<string, PriceQuote | null>>({})
+  const [quotes, setQuotes] = useState<Partial<Record<SupportedSymbol, PriceQuote | null>>>({})
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const inFlightRef = useRef(false)
+  const abortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    const fetchQuotes = async () => {
-      const results: Record<string, PriceQuote | null> = {}
-      for (const sym of SYMBOLS) {
-        try {
-          const res = await axios.get<PriceQuote>(`/api/v1/price/${sym}`)
-          results[sym] = res.data
-        } catch {
-          results[sym] = null
+  const fetchQuotes = useCallback(async () => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    try {
+      const settled = await Promise.allSettled(
+        SYMBOLS.map((sym) => apiFetch<PriceQuote>(`/api/v1/price/${sym}`, { signal: controller.signal })),
+      )
+      if (controller.signal.aborted) return
+
+      const next: Partial<Record<SupportedSymbol, PriceQuote | null>> = {}
+      let failedCount = 0
+      SYMBOLS.forEach((sym, index) => {
+        const result = settled[index]
+        if (result && result.status === 'fulfilled') {
+          next[sym] = result.value
+        } else {
+          next[sym] = null
+          failedCount += 1
         }
+      })
+
+      setQuotes(next)
+      if (failedCount === SYMBOLS.length) {
+        setError('Не удалось получить рыночные котировки от сервера.')
+      } else if (failedCount > 0) {
+        setError(`Часть котировок временно недоступна (${failedCount} из ${SYMBOLS.length}).`)
+      } else {
+        setError(null)
       }
-      setQuotes(results)
-      setLoading(false)
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false)
+      }
+      inFlightRef.current = false
+      if (abortRef.current === controller) {
+        abortRef.current = null
+      }
     }
-    fetchQuotes()
-    const interval = setInterval(fetchQuotes, 30000)
-    return () => clearInterval(interval)
   }, [])
 
-  return (
-    <main style={{ padding: '2rem', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto' }}>
-      <h1>Dashboard</h1>
-      <nav style={{ marginBottom: '2rem', display: 'flex', gap: '1rem' }}>
-        <Link href="/dashboard" style={{ color: '#3b82f6' }}>Dashboard</Link>
-        <Link href="/portfolio" style={{ color: '#3b82f6' }}>Portfolio</Link>
-        <Link href="/alerts" style={{ color: '#3b82f6' }}>Alerts</Link>
-        <Link href="/subscription" style={{ color: '#3b82f6' }}>Subscription</Link>
-      </nav>
+  useEffect(() => {
+    void fetchQuotes()
+    const interval = window.setInterval(() => void fetchQuotes(), 30_000)
+    return () => {
+      window.clearInterval(interval)
+      abortRef.current?.abort()
+    }
+  }, [fetchQuotes])
 
-      <h2>Market Overview</h2>
-      {loading ? (
-        <p>Loading market data...</p>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '1rem' }}>
-          {SYMBOLS.map(sym => (
-            <div key={sym} style={{
-              background: '#1e293b',
-              padding: '1.5rem',
-              borderRadius: '0.5rem',
-              border: '1px solid #334155'
-            }}>
-              <h3 style={{ margin: 0, color: '#94a3b8' }}>{sym}</h3>
-              {quotes[sym] ? (
-                <>
-                  <p style={{ fontSize: '1.5rem', margin: '0.5rem 0' }}>
-                    ${quotes[sym].price?.toFixed(2)}
-                  </p>
-                  <p style={{
-                    color: (quotes[sym].change_24h ?? 0) >= 0 ? '#22c55e' : '#ef4444',
-                    margin: 0
-                  }}>
-                    {(quotes[sym].change_24h ?? 0) >= 0 ? '+' : ''}{quotes[sym].change_24h?.toFixed(2)}%
-                  </p>
-                </>
-              ) : (
-                <p style={{ color: '#64748b' }}>Unavailable</p>
-              )}
-            </div>
-          ))}
+  return (
+    <div style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
+      <h1 style={{ marginBottom: '0.5rem' }}>Обзор рынка</h1>
+      <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>
+        Поддерживаемые активы (BTC, ETH, SOL). Автообновление каждые 30 секунд.
+      </p>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: '1.5rem',
+            padding: '1rem',
+            borderRadius: '0.5rem',
+            border: '1px solid #8a5b14',
+            background: '#39280e',
+            color: '#fde7b0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{error}</span>
+          <button type="button" onClick={() => void fetchQuotes()}>
+            Повторить
+          </button>
         </div>
       )}
-    </main>
+
+      {loading ? (
+        <p role="status" aria-live="polite">Загрузка рыночных данных…</p>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '1rem' }}>
+          {SYMBOLS.map((sym) => {
+            const quote = quotes[sym]
+            const change = quote?.change_percent_24h
+            return (
+              <article
+                key={sym}
+                style={{
+                  background: '#1e293b',
+                  padding: '1.5rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid #334155',
+                }}
+              >
+                <h2 style={{ fontSize: '1rem', marginBottom: '0.5rem', color: '#94a3b8' }}>{sym}</h2>
+                {quote ? (
+                  <>
+                    <p style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                      ${Number.isFinite(quote.price) ? quote.price.toFixed(2) : '—'}
+                    </p>
+                    <p
+                      style={{
+                        color: change === null || change === undefined ? '#94a3b8' : change >= 0 ? '#4ade80' : '#f87171',
+                      }}
+                    >
+                      {change === null || change === undefined || !Number.isFinite(change)
+                        ? 'Нет данных за 24ч'
+                        : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}
+                    </p>
+                  </>
+                ) : (
+                  <p style={{ color: '#94a3b8' }}>Недоступно</p>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }

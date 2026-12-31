@@ -8,9 +8,11 @@ from pathlib import Path
 
 MOBILE_ROOT_NAMES = {"android", "mobile", "apps-android", "app-android"}
 MOBILE_SUFFIXES = {".kt", ".kts", ".java", ".swift"}
+WEB_SUFFIXES = {".ts", ".tsx", ".js", ".jsx"}
 IGNORED_PARTS = {
     ".git",
     ".gradle",
+    ".next",
     "build",
     "dist",
     "node_modules",
@@ -32,6 +34,14 @@ PROVIDER_HOSTS = (
     "api.kraken.com",
     "api.coinbase.com",
     "api.openai.com",
+    "api.anthropic.com",
+    "openrouter.ai",
+    "api.alpaca.markets",
+    "paper-api.alpaca.markets",
+    "api.yookassa.ru",
+    "api.stripe.com",
+    "alphavantage.co",
+    "api.stlouisfed.org",
     "supabase.co/rest/v1",
 )
 
@@ -43,6 +53,7 @@ BODY_LOGGING = re.compile(r"(?:HttpLoggingInterceptor\.)?Level\.BODY|setLevel\s*
 FAKE_LIVE_SYMBOL = re.compile(
     r"(?i)\b(?:simulate|simulated|fake|mock|random)(?:Live)?(?:Price|Pnl|PnL|Portfolio|Balance|Quote)\b"
 )
+DANGEROUS_SINK = re.compile(r"\bdangerouslySetInnerHTML\b|\beval\s*\(")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +74,36 @@ def _is_mobile_candidate(path: Path, root: Path) -> bool:
     return bool(parts & MOBILE_ROOT_NAMES) and path.suffix.lower() in TEXT_SUFFIXES
 
 
+def _is_web_candidate(path: Path, root: Path) -> bool:
+    relative = path.relative_to(root)
+    if relative.parts[:2] != ("apps", "web"):
+        return False
+    parts = {part.lower() for part in relative.parts}
+    if parts & IGNORED_PARTS:
+        return False
+    name_lower = path.name.lower()
+    if ".test." in name_lower or ".spec." in name_lower:
+        return False
+    return path.suffix.lower() in WEB_SUFFIXES
+
+
 def discover_mobile_files(root: Path) -> list[Path]:
     return sorted(
         path for path in root.rglob("*") if path.is_file() and _is_mobile_candidate(path, root)
     )
+
+
+def discover_web_files(root: Path) -> list[Path]:
+    web_root = root / "apps" / "web"
+    if not web_root.exists():
+        return []
+    return sorted(
+        path for path in web_root.rglob("*") if path.is_file() and _is_web_candidate(path, root)
+    )
+
+
+def discover_client_files(root: Path) -> tuple[list[Path], list[Path]]:
+    return discover_mobile_files(root), discover_web_files(root)
 
 
 def scan_file(path: Path, root: Path) -> list[Violation]:
@@ -117,11 +154,21 @@ def scan_file(path: Path, root: Path) -> list[Violation]:
                     stripped[:160],
                 )
             )
+        if DANGEROUS_SINK.search(line):
+            violations.append(
+                Violation(
+                    str(path.relative_to(root)),
+                    line_number,
+                    "dangerous_dom_or_eval_sink",
+                    stripped[:160],
+                )
+            )
     return violations
 
 
 def scan_repository(root: Path) -> tuple[list[Path], list[Violation]]:
-    files = discover_mobile_files(root)
+    mobile_files, web_files = discover_client_files(root)
+    files = sorted({*mobile_files, *web_files})
     violations = [violation for path in files for violation in scan_file(path, root)]
     return files, violations
 
@@ -158,7 +205,9 @@ def _redact(line: str) -> str:
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     manifest_errors = verify_manifest(root)
-    files, violations = scan_repository(root)
+    mobile_files, web_files = discover_client_files(root)
+    files = sorted({*mobile_files, *web_files})
+    violations = [violation for path in files for violation in scan_file(path, root)]
 
     if manifest_errors or violations:
         print("Client security boundary FAILED")
@@ -169,7 +218,10 @@ def main() -> int:
         return 1
 
     if files:
-        print(f"Client security boundary OK: scanned {len(files)} mobile production files")
+        print(
+            f"Client security boundary OK: scanned {len(mobile_files)} mobile "
+            f"and {len(web_files)} web production files"
+        )
     else:
         print("Client security boundary OK: canonical repository is currently server-only")
     return 0

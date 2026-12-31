@@ -6,28 +6,43 @@ from typing import Any
 import jwt
 from jwt import InvalidTokenError
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 settings = get_settings()
 SECRET_KEY = settings.secret_key
 ALGORITHM = settings.algorithm
 
 
-def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
+def create_access_token(
+    data: dict[str, Any],
+    expires_delta: timedelta | None = None,
+    *,
+    settings: Settings | None = None,
+) -> str:
     """Create JWT access token."""
+    active_settings = settings or get_settings()
     to_encode = data.copy()
     if expires_delta:
         expire = datetime.now(UTC) + expires_delta
     else:
         expire = datetime.now(UTC) + timedelta(hours=1)
     to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(
+        to_encode,
+        active_settings.secret_key,
+        algorithm=active_settings.algorithm,
+    )
 
 
-def decode_token(token: str) -> dict[str, Any] | None:
+def decode_token(token: str, *, settings: Settings | None = None) -> dict[str, Any] | None:
     """Decode and validate JWT token."""
+    active_settings = settings or get_settings()
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token,
+            active_settings.secret_key,
+            algorithms=[active_settings.algorithm],
+        )
     except InvalidTokenError:
         return None
 

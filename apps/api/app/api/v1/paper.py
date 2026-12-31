@@ -39,7 +39,7 @@ def _owner_id(owner: dict[str, Any]) -> str:
 
 
 def _service(session: AsyncSession, settings: Settings) -> PaperTradingService:
-    return PaperTradingService(session, settings, ConfiguredPaperQuoteProvider())
+    return PaperTradingService(session, settings, ConfiguredPaperQuoteProvider(settings))
 
 
 @router.get("/account", response_model=PaperAccountResponse)

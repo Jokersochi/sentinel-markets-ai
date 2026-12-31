@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sentinel_markets}
       POSTGRES_USER: ${POSTGRES_USER:-sentinel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,9 +20,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: redis-server --requirepass ${REDIS_PASSWORD:-sentinel}
+    command: redis-server --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-sentinel}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -38,8 +38,8 @@ services:
       APP_ENV: production
       APP_DEBUG: "false"
       APP_NAME: "Sentinel Markets AI"
-      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
       OWNER_EMAIL: ${OWNER_EMAIL:-owner@localhost}
       PAPER_OWNER_ID: ${PAPER_OWNER_ID:-owner@localhost}
@@ -88,13 +88,13 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    entrypoint: ["/bin/sh", "/app/scripts/entrypoint-paper-worker.sh"]
+    entrypoint: ["/app/scripts/entrypoint-paper-worker.sh"]
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
-      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
       TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
@@ -121,8 +121,8 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_markets}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
       API_BASE_URL: http://api:8000
@@ -149,7 +149,7 @@ services:
       APP_ENV: production
       APP_DEBUG: "false"
       TRADING_MODE: paper
-      REDIS_URL: redis://:${REDIS_PASSWORD:-sentinel}@redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
       PILOT_API_BASE_URL: http://api:8000
       PILOT_INTERNAL_TOKEN: ${PILOT_INTERNAL_TOKEN:?set PILOT_INTERNAL_TOKEN}
       PILOT_TIMEZONE: Europe/Moscow
@@ -177,10 +177,14 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       NODE_ENV: production
-      INTERNAL_API_URL: http://nginx
+      INTERNAL_API_URL: http://api:8000
     restart: unless-stopped
     networks:
       - sentinel-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   nginx:
     image: nginx:alpine
