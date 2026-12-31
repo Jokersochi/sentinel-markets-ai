@@ -53,11 +53,11 @@ export default function Dashboard() {
         setError(null)
       }
     } finally {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && abortRef.current === controller) {
         setLoading(false)
       }
-      inFlightRef.current = false
       if (abortRef.current === controller) {
+        inFlightRef.current = false
         abortRef.current = null
       }
     }
@@ -68,7 +68,10 @@ export default function Dashboard() {
     const interval = window.setInterval(() => void fetchQuotes(), 30_000)
     return () => {
       window.clearInterval(interval)
-      abortRef.current?.abort()
+      const active = abortRef.current
+      abortRef.current = null
+      inFlightRef.current = false
+      active?.abort()
     }
   }, [fetchQuotes])
 
