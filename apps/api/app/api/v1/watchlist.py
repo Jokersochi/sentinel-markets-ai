@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_subject
@@ -92,8 +93,21 @@ async def add_watchlist_item(
         symbol=normalized,
         asset_type=asset_type,
     )
-    db.add(item)
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(item)
+            await db.flush()
+    except IntegrityError:
+        existing_result = await db.execute(
+            select(WatchlistItem).where(
+                WatchlistItem.owner_subject == owner_subject,
+                WatchlistItem.symbol == normalized,
+            )
+        )
+        raced_item = existing_result.scalar_one_or_none()
+        if raced_item is not None:
+            return to_response(raced_item)
+        raise
     capture_product_event(
         request,
         ProductEvent.WATCHLIST_ITEM_ADDED,

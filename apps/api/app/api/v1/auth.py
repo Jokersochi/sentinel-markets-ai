@@ -1,5 +1,6 @@
 """Authentication endpoints."""
 
+import asyncio
 import hmac
 from datetime import timedelta
 from typing import Any
@@ -60,7 +61,9 @@ async def owner_login(credentials: OwnerLoginRequest, request: Request) -> Token
     email_matches = hmac.compare_digest(
         credentials.email.casefold(), settings.owner_email.casefold()
     )
-    password_matches = password_context.verify(credentials.password, settings.owner_password_hash)
+    password_matches = await asyncio.to_thread(
+        password_context.verify, credentials.password, settings.owner_password_hash
+    )
     if not email_matches or not password_matches:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -69,11 +72,13 @@ async def owner_login(credentials: OwnerLoginRequest, request: Request) -> Token
     token = create_access_token(
         {"sub": settings.paper_owner_id, "role": "owner"},
         expires_delta=timedelta(hours=8),
+        settings=settings,
     )
     return TokenResponse(access_token=token)
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict[str, Any]:
     """Extract and validate JWT token."""
@@ -83,7 +88,9 @@ async def get_current_user(
             detail="Not authenticated",
         )
     token = credentials.credentials
-    payload = decode_token(token)
+    raw_settings = getattr(request.app.state, "settings", None)
+    active_settings = raw_settings if isinstance(raw_settings, Settings) else None
+    payload = decode_token(token, settings=active_settings)
     if payload is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

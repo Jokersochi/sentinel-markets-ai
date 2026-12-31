@@ -77,6 +77,11 @@ jobs:
           docker build -f apps/web/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging .
           docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-web:staging
 
+      - name: Build and push Paper Worker image
+        run: |
+          docker build -f apps/worker/Dockerfile -t ${{ secrets.DOCKER_USERNAME }}/sentinel-worker:staging .
+          docker push ${{ secrets.DOCKER_USERNAME }}/sentinel-worker:staging
+
   deploy:
     name: Deploy to Staging
     runs-on: ubuntu-latest

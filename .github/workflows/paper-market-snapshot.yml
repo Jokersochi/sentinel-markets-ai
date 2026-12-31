@@ -109,7 +109,7 @@ jobs:
           PUBLISH_DIR="${RUNNER_TEMP}/paper-market-data-publish"
           mkdir -p "${PUBLISH_DIR}"
           cp "${SNAPSHOT_PATH}" "${PUBLISH_DIR}/market_snapshot.json"
-          cp apps/web/vercel.json "${PUBLISH_DIR}/vercel.json"
+          cp vercel.json "${PUBLISH_DIR}/vercel.json"
 
           git reset --hard HEAD
           git config user.name "sentinel-paper-bot"

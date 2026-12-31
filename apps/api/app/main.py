@@ -54,14 +54,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved_settings
     app.state.analytics = analytics
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=resolved_settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
     from app.core.middleware import (
         CorrelationIdMiddleware,
         RequestLoggingMiddleware,
@@ -70,10 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     from app.core.rate_limit import RateLimitMiddleware
 
-    app.add_middleware(CorrelationIdMiddleware)
-    app.add_middleware(RequestLoggingMiddleware)
-    app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
-    app.add_middleware(SecurityHeadersMiddleware)
+    # Starlette executes middleware in LIFO order (last added runs outermost).
     app.add_middleware(
         RateLimitMiddleware,
         limits={
@@ -82,6 +71,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "/api/v1/auth/me": (10, 60),
             "/auth/me": (10, 60),
         },
+        trusted_proxy_cidrs=resolved_settings.trusted_proxy_cidrs,
+    )
+    app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     register_exception_handlers(app)

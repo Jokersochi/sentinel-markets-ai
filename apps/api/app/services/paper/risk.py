@@ -68,7 +68,11 @@ def evaluate_order(
     if state.daily_pnl_usd <= -limits.daily_stop_usd:
         return RiskOutcome(False, "DAILY_STOP", "Daily paper loss limit reached")
     if projection.projected_position_usd > limits.max_position_usd:
-        return RiskOutcome(False, "POSITION_LIMIT", "Projected position exceeds the $200 limit")
+        return RiskOutcome(
+            False,
+            "POSITION_LIMIT",
+            f"Projected position exceeds the ${limits.max_position_usd} limit",
+        )
     if (
         state.current_position_quantity == ZERO
         and state.open_position_count >= limits.max_open_positions

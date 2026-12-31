@@ -1,7 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const chromePath = process.env.PLAYWRIGHT_CHROME_PATH
-  ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -13,7 +12,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3800',
     browserName: 'chromium',
-    launchOptions: { executablePath: chromePath },
+    ...(chromePath ? { launchOptions: { executablePath: chromePath } } : {}),
     trace: 'retain-on-failure',
   },
   projects: [

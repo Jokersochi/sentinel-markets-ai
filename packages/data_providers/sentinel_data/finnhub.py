@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Coroutine
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -13,6 +14,28 @@ import websockets
 from sentinel_data.providers import MarketQuote
 
 logger = logging.getLogger(__name__)
+
+
+def _is_ws_open(ws: Any) -> bool:
+    """Check whether a websockets connection is open across websockets v13 and v14+."""
+    if ws is None:
+        return False
+    state = getattr(ws, "state", None)
+    state_name = getattr(state, "name", None)
+    if isinstance(state_name, str):
+        return state_name == "OPEN"
+    open_attr = getattr(ws, "open", None)
+    return bool(open_attr) if open_attr is not None else False
+
+
+def _epoch_to_utc(raw: Any, *, divisor: float = 1.0) -> datetime | None:
+    """Convert a positive Unix epoch value to an aware UTC datetime."""
+    if not isinstance(raw, (int, float)) or raw <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(float(raw) / divisor, tz=UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 class RateLimiter:
@@ -46,15 +69,22 @@ class FinnhubProvider:
         self._quote_cache: dict[str, MarketQuote] = {}
         self._ws_lock = asyncio.Lock()
 
+    def _redact(self, message: object) -> str:
+        """Redact the configured API key from log strings."""
+        text = str(message)
+        if self._api_key:
+            text = text.replace(self._api_key, "***")
+        return text
+
     async def _ensure_websocket(self) -> Any:
         """Ensure WebSocket connection is established."""
         async with self._ws_lock:
-            if self._ws is None or not self._ws.open:
+            if not _is_ws_open(self._ws):
                 try:
                     self._ws = await websockets.connect(self._ws_url)
                     logger.info("WebSocket connected to Finnhub")
                 except Exception as e:
-                    logger.error(f"Failed to connect to Finnhub WebSocket: {e}")
+                    logger.error(f"Failed to connect to Finnhub WebSocket: {self._redact(e)}")
                     raise
             return self._ws
 
@@ -64,24 +94,24 @@ class FinnhubProvider:
             return
         ws = await self._ensure_websocket()
         try:
-            await ws.send(f'{{"type":"subscribe","symbol":"{symbol}"}}')
+            await ws.send(json.dumps({"type": "subscribe", "symbol": symbol}))
             self._subscriptions.add(symbol)
             logger.debug(f"Subscribed to {symbol}")
         except Exception as e:
-            logger.error(f"Failed to subscribe to {symbol}: {e}")
+            logger.error(f"Failed to subscribe to {symbol}: {self._redact(e)}")
             raise
 
     async def unsubscribe(self, symbol: str) -> None:
         """Unsubscribe from real-time updates for a symbol."""
         if symbol not in self._subscriptions:
             return
-        if self._ws and self._ws.open:
+        if _is_ws_open(self._ws):
             try:
-                await self._ws.send(f'{{"type":"unsubscribe","symbol":"{symbol}"}}')
+                await self._ws.send(json.dumps({"type": "unsubscribe", "symbol": symbol}))
                 self._subscriptions.remove(symbol)
                 logger.debug(f"Unsubscribed from {symbol}")
             except Exception as e:
-                logger.error(f"Failed to unsubscribe from {symbol}: {e}")
+                logger.error(f"Failed to unsubscribe from {symbol}: {self._redact(e)}")
 
     async def listen(self, callback: Callable[[MarketQuote], Coroutine[Any, Any, None]]) -> None:
         """Listen for real-time quote updates and invoke callback with MarketQuote."""
@@ -93,19 +123,25 @@ class FinnhubProvider:
                     if data.get("type") == "trade":
                         for trade in data.get("data", []):
                             symbol = trade.get("s", "")
-                            price = float(trade.get("p", 0))
+                            raw_price = trade.get("p")
+                            if raw_price is None:
+                                continue
+                            price = float(raw_price)
+                            trade_ts = _epoch_to_utc(trade.get("t"), divisor=1000.0)
                             quote = MarketQuote(
                                 symbol=symbol,
                                 price=price,
                                 source="finnhub",
                                 change_percent_24h=0.0,
+                                timestamp=trade_ts,
+                                last_trade_timestamp=trade_ts,
                             )
                             self._quote_cache[symbol] = quote
                             await callback(quote)
                 except Exception as e:
-                    logger.warning(f"Error processing WebSocket message: {e}")
+                    logger.warning(f"Error processing WebSocket message: {self._redact(e)}")
         except Exception as e:
-            logger.error(f"WebSocket connection lost: {e}")
+            logger.error(f"WebSocket connection lost: {self._redact(e)}")
             self._ws = None
             raise
 
@@ -120,24 +156,29 @@ class FinnhubProvider:
                 response.raise_for_status()
                 data = response.json()
         except httpx.HTTPStatusError as e:
-            logger.error(f"HTTP error fetching quote for {symbol}: {e}")
+            logger.error(f"HTTP error fetching quote for {symbol}: {self._redact(e)}")
             raise
         except httpx.RequestError as e:
-            logger.error(f"Request error fetching quote for {symbol}: {e}")
+            logger.error(f"Request error fetching quote for {symbol}: {self._redact(e)}")
             raise
 
-        if not data.get("c"):
+        if not isinstance(data, dict) or data.get("c") is None:
             raise ValueError(f"No quote data for symbol: {symbol}")
 
-        price = float(data.get("c", 0))
-        prev_close = float(data.get("pc", price))
+        price = float(data["c"])
+        if price <= 0:
+            raise ValueError(f"No quote data for symbol: {symbol}")
+        raw_prev_close = data.get("pc")
+        prev_close = float(raw_prev_close) if raw_prev_close is not None else price
         change = ((price - prev_close) / prev_close * 100) if prev_close else 0.0
+        quote_ts = _epoch_to_utc(data.get("t"))
 
         quote = MarketQuote(
             symbol=symbol.upper(),
             price=price,
             source="finnhub",
             change_percent_24h=change,
+            timestamp=quote_ts,
         )
         self._quote_cache[symbol.upper()] = quote
         return quote
@@ -145,7 +186,7 @@ class FinnhubProvider:
     async def close(self) -> None:
         """Close WebSocket connection and clean up."""
         async with self._ws_lock:
-            if self._ws and self._ws.open:
+            if _is_ws_open(self._ws):
                 for symbol in list(self._subscriptions):
                     await self.unsubscribe(symbol)
                 await self._ws.close()

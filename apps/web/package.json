@@ -8,11 +8,11 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
+    "test:unit": "node --test --import ./tests/unit/ts-loader.mjs tests/unit/*.test.ts",
     "test:e2e": "playwright test",
     "test:perf": "playwright test --grep @performance"
   },
   "dependencies": {
-    "axios": "^1.19.0",
     "next": "^16.4.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

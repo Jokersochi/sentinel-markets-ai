@@ -1,11 +1,13 @@
 """Application settings."""
 
+import ipaddress
+import json
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, PositiveInt, model_validator
+from pydantic import Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app import __version__
@@ -13,6 +15,7 @@ from app.core.secrets import get_secret
 
 AppEnvironment = Literal["local", "test", "development", "staging", "production"]
 TradingMode = Literal["paper"]
+JwtAlgorithm = Literal["HS256", "HS384", "HS512"]
 
 
 class Settings(BaseSettings):
@@ -31,7 +34,7 @@ class Settings(BaseSettings):
         default="change-me-in-production-with-32-bytes-minimum",
         validation_alias="SECRET_KEY",
     )
-    algorithm: str = Field(default="HS256", validation_alias="ALGORITHM")
+    algorithm: JwtAlgorithm = Field(default="HS256", validation_alias="ALGORITHM")
     owner_email: str = Field(default="owner@localhost", validation_alias="OWNER_EMAIL")
     paper_owner_id: str = Field(default="owner@localhost", validation_alias="PAPER_OWNER_ID")
     owner_password_hash: str | None = Field(default=None, validation_alias="OWNER_PASSWORD_HASH")
@@ -107,6 +110,36 @@ class Settings(BaseSettings):
         default_factory=lambda: ["https://sentinelmarkets.ai"],
         validation_alias="CORS_ORIGINS",
     )
+    trusted_proxy_cidrs: list[str] = Field(
+        default_factory=list,
+        validation_alias="TRUSTED_PROXY_CIDRS",
+    )
+
+    @field_validator("trusted_proxy_cidrs", mode="before")
+    @classmethod
+    def parse_trusted_proxy_cidrs(cls, value: object) -> list[str]:
+        """Accept list, JSON array string, or comma-separated CIDRs and validate each entry."""
+        if value is None:
+            return []
+        raw_items: list[str]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list):
+                    raise ValueError("TRUSTED_PROXY_CIDRS JSON value must be a list of CIDRs")
+                raw_items = [str(item).strip() for item in parsed if str(item).strip()]
+            else:
+                raw_items = [item.strip() for item in stripped.split(",") if item.strip()]
+        elif isinstance(value, list):
+            raw_items = [str(item).strip() for item in value if str(item).strip()]
+        else:
+            raise ValueError("TRUSTED_PROXY_CIDRS must be a list or string of CIDRs")
+        for cidr in raw_items:
+            ipaddress.ip_network(cidr, strict=False)
+        return raw_items
 
     model_config = SettingsConfigDict(
         extra="ignore",
@@ -155,13 +188,18 @@ class Settings(BaseSettings):
             raise ValueError("PAPER_MAX_DRAWDOWN_USD must be below paper capital")
         if self.paper_daily_stop_usd > self.paper_max_drawdown_usd:
             raise ValueError("daily stop cannot exceed maximum drawdown")
-        if self.environment == "production":
-            if self.secret_key == "change-me-in-production-with-32-bytes-minimum":
-                raise ValueError("SECRET_KEY must be configured in production")
+        if self.environment in {"staging", "production"}:
+            if (
+                self.secret_key == "change-me-in-production-with-32-bytes-minimum"
+                or len(self.secret_key) < 32
+            ):
+                raise ValueError(
+                    f"SECRET_KEY must be configured (min 32 chars) in {self.environment}"
+                )
             if not self.owner_password_hash:
-                raise ValueError("OWNER_PASSWORD_HASH must be configured in production")
+                raise ValueError(f"OWNER_PASSWORD_HASH must be configured in {self.environment}")
             if not self.pilot_internal_token:
-                raise ValueError("PILOT_INTERNAL_TOKEN must be configured in production")
+                raise ValueError(f"PILOT_INTERNAL_TOKEN must be configured in {self.environment}")
         return self
 
 

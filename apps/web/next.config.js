@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
+  // Keep standalone output for Docker; let Vercel use its native Next.js adapter.
+  ...(process.env.VERCEL ? {} : { output: 'standalone' }),
   // No route uses next/image, so do not expose the Image Optimization API.
   images: {
     unoptimized: true,

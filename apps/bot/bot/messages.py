@@ -42,6 +42,7 @@ def build_help_body() -> str:
     return (
         "<b>Commands</b>\n"
         "/brief - daily market brief\n"
+        "/price BTC - current crypto price (BTC, ETH, SOL)\n"
         "/analyze BTC - symbol analysis\n"
         "/paper - paper-account and positions (owner only)\n"
         "/risk - paper risk limits (owner only)\n"

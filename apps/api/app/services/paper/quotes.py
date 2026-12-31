@@ -1,12 +1,13 @@
 """Market quote boundary used by paper execution."""
 
 import inspect
-import os
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Protocol
 
+from app.core.config import Settings, get_settings
 from sentinel_data.coingecko import CoinGeckoProvider
 from sentinel_data.finnhub import FinnhubProvider
 from sentinel_data.stock_provider import TwelveDataProvider
@@ -35,27 +36,50 @@ class ConfiguredPaperQuoteProvider:
 
     _crypto_symbols = frozenset({"BTC", "ETH", "SOL"})
 
+    def __init__(self, settings: Settings | None = None) -> None:
+        self._settings = settings or get_settings()
+        self._coingecko: CoinGeckoProvider | None = None
+        self._finnhub: FinnhubProvider | None = None
+        self._twelve_data: TwelveDataProvider | None = None
+
+    def _select_provider(
+        self, symbol: str
+    ) -> CoinGeckoProvider | FinnhubProvider | TwelveDataProvider:
+        if symbol in self._crypto_symbols:
+            if self._coingecko is None:
+                self._coingecko = CoinGeckoProvider(self._settings.coingecko_api_key)
+            return self._coingecko
+        if self._settings.finnhub_api_key:
+            if self._finnhub is None:
+                self._finnhub = FinnhubProvider(self._settings.finnhub_api_key)
+            return self._finnhub
+        if self._settings.twelve_data_api_key:
+            if self._twelve_data is None:
+                self._twelve_data = TwelveDataProvider(self._settings.twelve_data_api_key)
+            return self._twelve_data
+        raise ValueError("No server-side market data provider is configured for this symbol")
+
     async def get_quote(self, symbol: str) -> QuoteSnapshot:
         normalized = symbol.upper()
-        provider: CoinGeckoProvider | FinnhubProvider | TwelveDataProvider
-        if normalized in self._crypto_symbols:
-            provider = CoinGeckoProvider(os.getenv("COINGECKO_API_KEY"))
-        elif finnhub_key := os.getenv("FINNHUB_API_KEY"):
-            provider = FinnhubProvider(finnhub_key)
-        elif twelve_data_key := os.getenv("TWELVE_DATA_API_KEY"):
-            provider = TwelveDataProvider(twelve_data_key)
-        else:
-            raise ValueError("No server-side market data provider is configured for this symbol")
+        provider = self._select_provider(normalized)
 
-        received_at = datetime.now(UTC)
         result = provider.get_quote(normalized)
         quote = await result if inspect.isawaitable(result) else result
-        if quote.price <= 0:
+        received_at = datetime.now(UTC)
+
+        if not math.isfinite(quote.price) or quote.price <= 0:
             raise ValueError("Market data provider returned a non-positive price")
+
+        market_at = quote.timestamp or quote.last_trade_timestamp
+        if not isinstance(market_at, datetime):
+            raise ValueError("Market data provider did not supply a quote timestamp")
+        if market_at.tzinfo is None or market_at.utcoffset() is None:
+            raise ValueError("Market data provider returned a naive quote timestamp")
+
         return QuoteSnapshot(
             symbol=quote.symbol.upper(),
             price_usd=Decimal(str(quote.price)),
             source=quote.source,
-            market_at=received_at,
-            received_at=datetime.now(UTC),
+            market_at=market_at.astimezone(UTC),
+            received_at=received_at,
         )

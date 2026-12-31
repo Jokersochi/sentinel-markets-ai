@@ -1,5 +1,7 @@
 """Telegram command handlers."""
 
+from html import escape
+
 from aiogram import Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import Message
@@ -114,7 +116,7 @@ async def price_command(
     """Handle `/price <symbol>`."""
     symbol = normalize_symbol(command.args)
     if not symbol:
-        await message.answer("Usage: /price BTCUSDT")
+        await message.answer("Usage: /price BTC (supported: BTC, ETH, SOL)")
         return
 
     try:
@@ -127,11 +129,17 @@ async def price_command(
         await message.answer(build_api_unavailable_message())
         return
 
+    safe_symbol = escape(symbol)
     price = data.get("price")
     if price is None:
-        await message.answer(f"Price not available for {symbol}.")
+        await message.answer(f"Price not available for {safe_symbol}.")
         return
-    await message.answer(f"Price: {symbol} = ${float(price):,.2f}")
+    try:
+        numeric_price = float(price)
+    except (TypeError, ValueError):
+        await message.answer(f"Price not available for {safe_symbol}.")
+        return
+    await message.answer(f"Price: {safe_symbol} = ${numeric_price:,.2f}")
 
 
 @router.message(Command("paper"))

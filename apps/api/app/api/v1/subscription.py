@@ -3,7 +3,7 @@
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_owner, get_current_subject
@@ -38,7 +38,7 @@ async def create_subscription(
     """Create a new subscription."""
     subscription = Subscription(user_id=user_id, plan=plan)
     db.add(subscription)
-    await db.commit()
+    await db.flush()
     await db.refresh(subscription)
     return SubscriptionResponse(
         subscription_id=subscription.id,
@@ -55,18 +55,15 @@ async def get_subscription(
     db: AsyncSession = db_dependency,
 ) -> SubscriptionResponse:
     """Get subscription for a user."""
-    result = await db.execute(
-        text("SELECT * FROM subscriptions WHERE user_id = :user_id"),
-        {"user_id": user_id},
-    )
-    row = result.first()
-    if not row:
+    result = await db.execute(select(Subscription).where(Subscription.user_id == user_id))
+    subscription = result.scalars().first()
+    if subscription is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
     return SubscriptionResponse(
-        subscription_id=row.id,
-        user_id=str(row.user_id),
-        plan=row.plan,
-        status=row.status,
+        subscription_id=subscription.id,
+        user_id=str(subscription.user_id),
+        plan=subscription.plan,
+        status=subscription.status,
     )
 
 
@@ -78,21 +75,17 @@ async def update_subscription(
     db: AsyncSession = db_dependency,
 ) -> SubscriptionResponse:
     """Update subscription status."""
-    result = await db.execute(
-        text("SELECT * FROM subscriptions WHERE id = :subscription_id"),
-        {"subscription_id": subscription_id},
-    )
-    row = result.first()
-    if not row:
+    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
+    subscription = result.scalars().first()
+    if subscription is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
     await db.execute(
-        text("UPDATE subscriptions SET status = :status WHERE id = :subscription_id"),
-        {"status": status, "subscription_id": subscription_id},
+        update(Subscription).where(Subscription.id == subscription_id).values(status=status)
     )
-    await db.commit()
+    await db.flush()
     return SubscriptionResponse(
-        subscription_id=row.id,
-        user_id=str(row.user_id),
-        plan=row.plan,
+        subscription_id=subscription.id,
+        user_id=str(subscription.user_id),
+        plan=subscription.plan,
         status=status,
     )

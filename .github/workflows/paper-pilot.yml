@@ -164,7 +164,7 @@ jobs:
           mkdir -p "${PUBLISH_DIR}"
           cp "${PAPER_STATE_DIR}/paper.db" "${PUBLISH_DIR}/paper.db"
           cp "${PAPER_STATE_DIR}/summary.json" "${PUBLISH_DIR}/summary.json"
-          cp apps/web/vercel.json "${PUBLISH_DIR}/vercel.json"
+          cp vercel.json "${PUBLISH_DIR}/vercel.json"
 
           git reset --hard HEAD
           git config user.name "sentinel-paper-bot"
@@ -198,8 +198,8 @@ jobs:
           echo "- Net-liquidation view: includes estimated exit commission" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Observability: forward-only max DD, persisted-entry turnover, matched time in market" >> "${GITHUB_STEP_SUMMARY}"
           echo "- Main scoreboard: frozen v2 through v2.8" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Expanded-crypto activity challenger: v2.9 (forward-only)" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- Research scoreboard: v3.0 through v3.9" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Retired challenger: v2.9 (stopped / frozen)" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Research scoreboard: v3.0 through v3.11 (including forward-only cost-stressed v3.10 and liquidity-aware v3.11)" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
           echo '```json' >> "${GITHUB_STEP_SUMMARY}"
           cat "${PAPER_STATE_DIR}/summary.json" >> "${GITHUB_STEP_SUMMARY}"

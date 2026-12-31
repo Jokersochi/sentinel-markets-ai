@@ -1,17 +1,30 @@
-#!/bin/sh
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Wait for Postgres
-until nc -z postgres 5432; do
-  echo "Waiting for postgres..."
-  sleep 2
-done
+WAIT_TIMEOUT_SECONDS="${WAIT_TIMEOUT_SECONDS:-60}"
 
-# Wait for API
-until nc -z api 8000; do
-  echo "Waiting for api..."
-  sleep 2
-done
+wait_for_tcp() {
+  local host="$1"
+  local port="$2"
+  local label="$3"
+  local deadline=$((SECONDS + WAIT_TIMEOUT_SECONDS))
+
+  until python -c "import socket, sys; s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2); s.close()" "$host" "$port" 2>/dev/null; do
+    if (( SECONDS >= deadline )); then
+      echo "ERROR: Timed out waiting for ${label} (${host}:${port}) after ${WAIT_TIMEOUT_SECONDS}s" >&2
+      exit 1
+    fi
+    echo "Waiting for ${label} (${host}:${port})..."
+    sleep 2
+  done
+}
+
+wait_for_tcp "${POSTGRES_HOST:-postgres}" "${POSTGRES_PORT:-5432}" "postgres"
+wait_for_tcp "${API_HOST:-api}" "${API_PORT:-8000}" "api"
+
+if (( $# > 0 )); then
+  exec "$@"
+fi
 
 echo "Starting Telegram bot"
-exec uv run python -m bot.main
+exec python -m bot.main

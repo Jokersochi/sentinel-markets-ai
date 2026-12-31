@@ -53,7 +53,7 @@ async def _pilot_actor(
         if expected and hmac.compare_digest(token, expected):
             return "PILOT_WORKER", settings.paper_owner_id
         raise HTTPException(status_code=401, detail="Invalid pilot worker token")
-    payload = decode_token(token)
+    payload = decode_token(token, settings=settings)
     if payload is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     if payload.get("role") != "owner":
@@ -94,7 +94,7 @@ async def create_pilot_run(
     if idempotency_key is None or not 8 <= len(idempotency_key) <= 100:
         raise HTTPException(status_code=422, detail="A valid Idempotency-Key is required")
     actor, owner_id = actor_context
-    paper_service = PaperTradingService(session, settings, ConfiguredPaperQuoteProvider())
+    paper_service = PaperTradingService(session, settings, ConfiguredPaperQuoteProvider(settings))
     account, _ = await paper_service.ensure_account(owner_id)
     existing = await session.scalar(
         select(PilotRun).where(
