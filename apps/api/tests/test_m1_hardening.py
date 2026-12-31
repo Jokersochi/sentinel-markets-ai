@@ -285,3 +285,23 @@ def test_health_redis_and_ready_return_503_on_malformed_redis_url() -> None:
     ready_resp = client.get("/api/v1/health/ready")
     assert ready_resp.status_code == 503
     assert ready_resp.json()["redis"] == "unavailable"
+
+
+def test_analyze_supports_slash_symbols_in_canonical_universe() -> None:
+    app = create_app(Settings(environment="test"))
+    client = TestClient(app)
+
+    xau = client.get("/api/v1/analyze/XAU/USD")
+    assert xau.status_code == 200
+    assert xau.json()["symbol"] == "XAU/USD"
+
+    eur = client.get("/api/v1/analyze/EUR%2FUSD")
+    assert eur.status_code == 200
+    assert eur.json()["symbol"] == "EUR/USD"
+
+    nvda = client.get("/api/v1/analyze/NVDA")
+    assert nvda.status_code == 200
+    assert nvda.json()["symbol"] == "NVDA"
+
+    unknown = client.get("/api/v1/analyze/DOESNOTEXIST")
+    assert unknown.status_code == 404

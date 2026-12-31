@@ -36,7 +36,7 @@ async def brief(request: Request) -> BriefResponse:
     return response
 
 
-@router.get("/analyze/{symbol}", response_model=AnalyzeResponse)
+@router.get("/analyze/{symbol:path}", response_model=AnalyzeResponse)
 async def analyze_symbol(symbol: str, request: Request) -> AnalyzeResponse:
     """Return demo analysis for one symbol."""
     try:

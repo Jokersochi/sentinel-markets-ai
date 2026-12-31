@@ -1,44 +1,88 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiFetch } from '../lib/api-client'
+import {
+  describeFreshness,
+  fetchLivePrice,
+  fetchMarketBrief,
+  isPriceObservationStale,
+  LIVE_PRICE_SYMBOLS,
+  type LivePriceObservation,
+  type LivePriceSymbol,
+  type MarketBrief,
+} from '../lib/market-api'
+import styles from './terminal.module.css'
 
-interface PriceQuote {
-  symbol: string
-  price: number
-  change_percent_24h: number | null
-  source?: string
+const formatUtc = (value: string | null): string => {
+  if (!value) return 'не указано'
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleString('ru-RU', { timeZone: 'UTC' }) + ' UTC'
 }
 
-const SYMBOLS = ['BTC', 'ETH', 'SOL'] as const
-type SupportedSymbol = (typeof SYMBOLS)[number]
+const badgeClass = (tone: 'warning' | 'positive' | 'danger' | 'neutral'): string => {
+  if (tone === 'positive') return `${styles.badge} ${styles.badgePositive}`
+  if (tone === 'warning') return `${styles.badge} ${styles.badgeWarning}`
+  if (tone === 'danger') return `${styles.badge} ${styles.badgeDanger}`
+  return `${styles.badge} ${styles.badgeNeutral}`
+}
 
 export default function Home() {
-  const [symbol, setSymbol] = useState<SupportedSymbol>('BTC')
-  const [price, setPrice] = useState<PriceQuote | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const [symbol, setSymbol] = useState<LivePriceSymbol>('BTC')
+  const [price, setPrice] = useState<LivePriceObservation | null>(null)
+  const [priceLoading, setPriceLoading] = useState(true)
+  const [priceError, setPriceError] = useState<string | null>(null)
+  const priceAbortRef = useRef<AbortController | null>(null)
 
-  const loadQuote = useCallback(async (target: SupportedSymbol) => {
-    abortRef.current?.abort()
+  const [brief, setBrief] = useState<MarketBrief | null>(null)
+  const [briefLoading, setBriefLoading] = useState(true)
+  const [briefError, setBriefError] = useState<string | null>(null)
+  const briefAbortRef = useRef<AbortController | null>(null)
+
+  const loadQuote = useCallback(async (target: LivePriceSymbol) => {
+    priceAbortRef.current?.abort()
     const controller = new AbortController()
-    abortRef.current = controller
-    setLoading(true)
-    setError(null)
+    priceAbortRef.current = controller
+    setPriceLoading(true)
+    setPriceError(null)
     try {
-      const data = await apiFetch<PriceQuote>(`/api/v1/price/${target}`, { signal: controller.signal })
-      if (abortRef.current !== controller) return
+      const data = await fetchLivePrice(target, controller.signal)
+      if (priceAbortRef.current !== controller) return
       setPrice(data)
     } catch (err) {
-      if (controller.signal.aborted || abortRef.current !== controller) return
+      if (controller.signal.aborted || priceAbortRef.current !== controller) return
       if (err instanceof DOMException && err.name === 'AbortError') return
       setPrice(null)
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить котировку.')
+      setPriceError(err instanceof Error ? err.message : 'Не удалось загрузить котировку.')
     } finally {
-      if (abortRef.current === controller) {
-        setLoading(false)
-        abortRef.current = null
+      if (priceAbortRef.current === controller) {
+        setPriceLoading(false)
+        priceAbortRef.current = null
+      }
+    }
+  }, [])
+
+  const loadBrief = useCallback(async () => {
+    briefAbortRef.current?.abort()
+    const controller = new AbortController()
+    briefAbortRef.current = controller
+    setBriefLoading(true)
+    setBriefError(null)
+    try {
+      const data = await fetchMarketBrief(controller.signal)
+      if (briefAbortRef.current !== controller) return
+      setBrief(data)
+    } catch (err) {
+      if (controller.signal.aborted || briefAbortRef.current !== controller) return
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      setBrief(null)
+      setBriefError(err instanceof Error ? err.message : 'Не удалось загрузить рыночный бриф.')
+    } finally {
+      if (briefAbortRef.current === controller) {
+        setBriefLoading(false)
+        briefAbortRef.current = null
       }
     }
   }, [])
@@ -46,90 +90,160 @@ export default function Home() {
   useEffect(() => {
     void loadQuote(symbol)
     return () => {
-      const active = abortRef.current
-      abortRef.current = null
+      const active = priceAbortRef.current
+      priceAbortRef.current = null
       active?.abort()
     }
   }, [loadQuote, symbol])
 
-  const change = price?.change_percent_24h
+  useEffect(() => {
+    void loadBrief()
+    return () => {
+      const active = briefAbortRef.current
+      briefAbortRef.current = null
+      active?.abort()
+    }
+  }, [loadBrief])
+
+  const change = price?.changePercent24h
+  const stale = price ? isPriceObservationStale(price.staleAfter) : true
+  const briefFreshness = brief ? describeFreshness(brief.freshness) : null
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '720px', margin: '0 auto' }}>
-      <h1 style={{ marginBottom: '0.5rem' }}>Sentinel Markets AI</h1>
-      <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>
-        Режим PAPER ONLY: реальные заявки отключены. Наблюдаемые котировки криптоактивов.
-      </p>
-
-      <div role="group" aria-label="Выбор актива" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {SYMBOLS.map((sym) => (
-          <button
-            key={sym}
-            type="button"
-            aria-pressed={symbol === sym}
-            onClick={() => setSymbol(sym)}
-            style={{
-              background: symbol === sym ? '#2563eb' : '#1e293b',
-              border: '1px solid #334155',
-            }}
-          >
-            {sym}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <p role="status" aria-live="polite" style={{ color: '#cbd5e1' }}>
-          Загрузка котировки {symbol}…
-        </p>
-      ) : error ? (
-        <div
-          role="alert"
-          style={{
-            padding: '1rem',
-            borderRadius: '0.5rem',
-            border: '1px solid #991b1b',
-            background: '#451a1a',
-            color: '#fecaca',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '1rem',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>Не удалось получить цену {symbol}: {error}</span>
-          <button type="button" onClick={() => void loadQuote(symbol)}>
-            Повторить
-          </button>
+    <div className={`${styles.container} ${styles.narrow}`}>
+      <header className={styles.hero}>
+        <div className={styles.badgeRow}>
+          <span className={badgeClass('positive')}>PAPER ONLY</span>
+          <span className={badgeClass('neutral')}>Реальные заявки отключены</span>
         </div>
-      ) : price ? (
-        <section
-          aria-label={`Котировка ${price.symbol}`}
-          style={{
-            background: '#1e293b',
-            padding: '1.5rem',
-            borderRadius: '0.5rem',
-            border: '1px solid #334155',
-          }}
-        >
-          <h2 style={{ marginBottom: '0.5rem' }}>{price.symbol}</h2>
-          <p style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-            ${Number.isFinite(price.price) ? price.price.toFixed(2) : '—'}
+        <h1>Sentinel Markets AI</h1>
+        <p className={styles.subtitle}>
+          Наблюдаемые крипто-котировки, рыночный бриф с явным происхождением данных и переход к
+          аналитике активов.
+        </p>
+        <div className={styles.cardFooter}>
+          <Link href="/dashboard" className={styles.linkButton}>
+            Перейти к полному анализу и списку наблюдения
+          </Link>
+          <Link href="/portfolio" className={`${styles.linkButton} ${styles.secondaryLink}`}>
+            Открыть PAPER-портфель
+          </Link>
+        </div>
+      </header>
+
+      <section className={styles.section} aria-labelledby="home-quote-heading">
+        <div className={styles.sectionHeader}>
+          <h2 id="home-quote-heading">Наблюдаемая котировка</h2>
+          <div role="group" aria-label="Выбор актива" className={styles.chipGroup}>
+            {LIVE_PRICE_SYMBOLS.map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                className={styles.chipButton}
+                aria-pressed={symbol === sym}
+                onClick={() => setSymbol(sym)}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {priceLoading ? (
+          <p role="status" className={styles.muted}>
+            Загрузка котировки {symbol}…
           </p>
-          <p style={{ color: change === null || change === undefined ? '#94a3b8' : change >= 0 ? '#4ade80' : '#f87171' }}>
-            Изменение за 24ч:{' '}
-            {change === null || change === undefined || !Number.isFinite(change)
-              ? 'Нет данных'
-              : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}
-          </p>
-          {price.source && (
-            <p style={{ color: '#94a3b8', fontSize: '0.875rem', marginTop: '0.5rem' }}>
-              Источник: {price.source}
+        ) : priceError ? (
+          <div role="alert" className={styles.alert}>
+            <span>
+              Не удалось получить цену {symbol}: {priceError}
+            </span>
+            <button type="button" className={styles.secondaryButton} onClick={() => void loadQuote(symbol)}>
+              Повторить
+            </button>
+          </div>
+        ) : price ? (
+          <article className={styles.card}>
+            <div className={styles.sectionHeader}>
+              <h3>{price.symbol}</h3>
+              <span className={badgeClass(stale ? 'danger' : 'positive')}>
+                {stale ? 'Устарело' : 'Актуально'}
+              </span>
+            </div>
+            <p className={styles.priceValue}>
+              ${Number.isFinite(price.price) ? price.price.toFixed(2) : '—'}
             </p>
+            <p
+              className={
+                change === null || change === undefined
+                  ? styles.muted
+                  : change >= 0
+                    ? styles.positive
+                    : styles.negative
+              }
+            >
+              Изменение за 24ч:{' '}
+              {change === null || change === undefined || !Number.isFinite(change)
+                ? 'Нет данных'
+                : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}
+            </p>
+            <p className={styles.meta}>
+              Источник: {price.source} · Наблюдение: {formatUtc(price.observedAt)}
+            </p>
+          </article>
+        ) : null}
+      </section>
+
+      <section className={styles.section} aria-labelledby="home-brief-heading">
+        <div className={styles.sectionHeader}>
+          <h2 id="home-brief-heading">Дневной рыночный бриф</h2>
+          {briefFreshness && (
+            <span className={badgeClass(briefFreshness.tone)}>{briefFreshness.label}</span>
           )}
-        </section>
-      ) : null}
+        </div>
+
+        {briefLoading ? (
+          <p role="status" className={styles.muted}>
+            Загрузка рыночного брифа…
+          </p>
+        ) : briefError ? (
+          <div role="alert" className={styles.alert}>
+            <span>{briefError}</span>
+            <button type="button" className={styles.secondaryButton} onClick={() => void loadBrief()}>
+              Повторить
+            </button>
+          </div>
+        ) : brief ? (
+          <article className={styles.card}>
+            <p>{brief.summary}</p>
+            <div className={styles.compactGrid}>
+              <div className={styles.macroCard}>
+                <span className={styles.muted}>DXY</span>
+                <strong className={styles.macroValue}>{brief.macro.dxy.toFixed(2)}</strong>
+              </div>
+              <div className={styles.macroCard}>
+                <span className={styles.muted}>US 10Y</span>
+                <strong className={styles.macroValue}>{brief.macro.us10y.toFixed(2)}%</strong>
+              </div>
+              <div className={styles.macroCard}>
+                <span className={styles.muted}>VIX</span>
+                <strong className={styles.macroValue}>{brief.macro.vix.toFixed(2)}</strong>
+              </div>
+            </div>
+            <div>
+              <h3>Ключевые заголовки</h3>
+              <ul className={styles.list}>
+                {brief.headlines.map((item, idx) => (
+                  <li key={`${item.title}-${idx}`}>
+                    {item.title} <span className={styles.muted}>({item.source})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {brief.disclaimer && <p className={styles.disclaimer}>{brief.disclaimer}</p>}
+          </article>
+        ) : null}
+      </section>
     </div>
   )
 }

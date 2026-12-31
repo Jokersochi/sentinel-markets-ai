@@ -98,7 +98,7 @@ Default local credentials: user `sentinel`, db `sentinel_markets`, password `sen
 
 ## Testing
 
-- **477 Python tests** (baseline was `452` before M1 hardening + Codex regressions) + **15 web unit tests** (`npm --prefix apps/web run test:unit`)
+- **485 Python tests** (baseline was `452` before M1 hardening + Codex regressions + PR #91 + Wave 2) + **21 web unit tests** (`npm --prefix apps/web run test:unit`)
 - **Docker NOT required** — `conftest.py` uses `sqlite+aiosqlite:///:memory:` for async test DB
 - `pytest-asyncio` auto-mode is enabled — async tests work without decorators
 - Existing tests use synchronous `TestClient` (fastapi.testclient) — do NOT convert them
