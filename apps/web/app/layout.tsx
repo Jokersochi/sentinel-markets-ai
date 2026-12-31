@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import SiteNav from '../components/site-nav'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -22,12 +23,7 @@ export default function RootLayout({
           <Link href="/" className="site-brand">
             Sentinel Markets AI
           </Link>
-          <nav aria-label="Основная навигация" className="site-nav">
-            <Link href="/dashboard">Обзор</Link>
-            <Link href="/portfolio">Портфель</Link>
-            <Link href="/alerts">Алерты</Link>
-            <Link href="/subscription">Подписка</Link>
-          </nav>
+          <SiteNav />
         </header>
         <main id="main-content" tabIndex={-1}>
           {children}
