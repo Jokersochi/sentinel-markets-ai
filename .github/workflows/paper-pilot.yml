@@ -164,7 +164,7 @@ jobs:
           mkdir -p "${PUBLISH_DIR}"
           cp "${PAPER_STATE_DIR}/paper.db" "${PUBLISH_DIR}/paper.db"
           cp "${PAPER_STATE_DIR}/summary.json" "${PUBLISH_DIR}/summary.json"
-          cp apps/web/vercel.json "${PUBLISH_DIR}/vercel.json"
+          cp vercel.json "${PUBLISH_DIR}/vercel.json"
 
           git reset --hard HEAD
           git config user.name "sentinel-paper-bot"

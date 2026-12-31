@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.routing import Match
 
 from app.core.errors import error_response
 
@@ -111,6 +112,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         route_path = getattr(route, "path", None)
         if isinstance(route_path, str):
             return route_path
+        app = request.scope.get("app")
+        router = getattr(app, "router", None)
+        routes = getattr(router, "routes", ())
+        partial_path: str | None = None
+        for candidate in routes:
+            match, _child_scope = candidate.matches(request.scope)
+            candidate_path = getattr(candidate, "path", None)
+            if not isinstance(candidate_path, str):
+                continue
+            if match is Match.FULL:
+                return candidate_path
+            if match is Match.PARTIAL and partial_path is None:
+                partial_path = candidate_path
+        if partial_path is not None:
+            return partial_path
         return "unmatched"
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:

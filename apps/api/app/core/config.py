@@ -1,11 +1,13 @@
 """Application settings."""
 
+import ipaddress
+import json
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, PositiveInt, model_validator
+from pydantic import Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app import __version__
@@ -112,6 +114,32 @@ class Settings(BaseSettings):
         default_factory=list,
         validation_alias="TRUSTED_PROXY_CIDRS",
     )
+
+    @field_validator("trusted_proxy_cidrs", mode="before")
+    @classmethod
+    def parse_trusted_proxy_cidrs(cls, value: object) -> list[str]:
+        """Accept list, JSON array string, or comma-separated CIDRs and validate each entry."""
+        if value is None:
+            return []
+        raw_items: list[str]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list):
+                    raise ValueError("TRUSTED_PROXY_CIDRS JSON value must be a list of CIDRs")
+                raw_items = [str(item).strip() for item in parsed if str(item).strip()]
+            else:
+                raw_items = [item.strip() for item in stripped.split(",") if item.strip()]
+        elif isinstance(value, list):
+            raw_items = [str(item).strip() for item in value if str(item).strip()]
+        else:
+            raise ValueError("TRUSTED_PROXY_CIDRS must be a list or string of CIDRs")
+        for cidr in raw_items:
+            ipaddress.ip_network(cidr, strict=False)
+        return raw_items
 
     model_config = SettingsConfigDict(
         extra="ignore",

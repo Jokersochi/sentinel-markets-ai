@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../lib/api-client'
 
 interface PriceQuote {
@@ -18,28 +18,38 @@ export default function Home() {
   const [price, setPrice] = useState<PriceQuote | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
-  const loadQuote = useCallback(async (target: SupportedSymbol, signal?: AbortSignal) => {
+  const loadQuote = useCallback(async (target: SupportedSymbol) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     setLoading(true)
     setError(null)
     try {
-      const data = await apiFetch<PriceQuote>(`/api/v1/price/${target}`, { signal })
+      const data = await apiFetch<PriceQuote>(`/api/v1/price/${target}`, { signal: controller.signal })
+      if (abortRef.current !== controller) return
       setPrice(data)
     } catch (err) {
+      if (controller.signal.aborted || abortRef.current !== controller) return
       if (err instanceof DOMException && err.name === 'AbortError') return
       setPrice(null)
       setError(err instanceof Error ? err.message : 'Не удалось загрузить котировку.')
     } finally {
-      if (!signal?.aborted) {
+      if (abortRef.current === controller) {
         setLoading(false)
+        abortRef.current = null
       }
     }
   }, [])
 
   useEffect(() => {
-    const controller = new AbortController()
-    void loadQuote(symbol, controller.signal)
-    return () => controller.abort()
+    void loadQuote(symbol)
+    return () => {
+      const active = abortRef.current
+      abortRef.current = null
+      active?.abort()
+    }
   }, [loadQuote, symbol])
 
   const change = price?.change_percent_24h

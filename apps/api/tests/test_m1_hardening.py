@@ -228,3 +228,60 @@ async def test_watchlist_handles_concurrent_integrity_error() -> None:
     fake_request = MagicMock()
     response = await add_watchlist_item("btc", "owner@localhost", fake_db, fake_request)
     assert response.symbol == "BTC"
+
+
+def test_rate_limiter_resolves_route_templates_before_default_bucket() -> None:
+    from app.core.rate_limit import RateLimitMiddleware
+    from fastapi import FastAPI
+
+    app = FastAPI()
+
+    @app.get("/items/{item_id}")
+    async def get_item(item_id: str) -> dict[str, str]:
+        return {"id": item_id}
+
+    @app.get("/other")
+    async def other() -> dict[str, str]:
+        return {"ok": "true"}
+
+    app.add_middleware(RateLimitMiddleware, default_limit=(1, 60))
+    client = TestClient(app)
+
+    assert client.get("/items/1").status_code == 200
+    assert client.get("/items/2").status_code == 429
+    # Unrelated route must not share the /items/{item_id} or 'unmatched' bucket.
+    assert client.get("/other").status_code == 200
+    # Unknown 404 paths share the bounded 'unmatched' bucket.
+    assert client.get("/missing-a").status_code == 404
+    assert client.get("/missing-b").status_code == 429
+
+
+def test_trusted_proxy_cidrs_accepts_json_and_csv_and_validates() -> None:
+    s_json = Settings.model_validate(
+        {"environment": "test", "TRUSTED_PROXY_CIDRS": '["172.16.0.0/12", "10.0.0.0/8"]'}
+    )
+    assert s_json.trusted_proxy_cidrs == ["172.16.0.0/12", "10.0.0.0/8"]
+
+    s_csv = Settings.model_validate(
+        {"environment": "test", "TRUSTED_PROXY_CIDRS": "172.16.0.0/12, 192.168.0.0/16"}
+    )
+    assert s_csv.trusted_proxy_cidrs == ["172.16.0.0/12", "192.168.0.0/16"]
+
+    s_blank = Settings.model_validate({"environment": "test", "TRUSTED_PROXY_CIDRS": "   "})
+    assert s_blank.trusted_proxy_cidrs == []
+
+    with pytest.raises(ValidationError):
+        Settings.model_validate({"environment": "test", "TRUSTED_PROXY_CIDRS": "not-a-cidr"})
+
+
+def test_health_redis_and_ready_return_503_on_malformed_redis_url() -> None:
+    app = create_app(Settings(environment="test", redis_url="invalid://localhost:6379/0"))
+    client = TestClient(app)
+
+    redis_resp = client.get("/api/v1/health/redis")
+    assert redis_resp.status_code == 503
+    assert redis_resp.json() == {"status": "error", "detail": "redis unavailable"}
+
+    ready_resp = client.get("/api/v1/health/ready")
+    assert ready_resp.status_code == 503
+    assert ready_resp.json()["redis"] == "unavailable"

@@ -147,3 +147,13 @@ docker compose -f docker-compose.prod.yml up -d
 - [ ] Set up SSL/TLS certificates (Let's Encrypt)
 - [ ] Regularly update dependencies
 - [ ] Monitor logs for suspicious activity
+
+## Vercel Preview & Monorepo Policy
+
+Both Vercel projects (`sentinel-markets-ai-web` and `sentinel-markets-ai-preview`) use `Root Directory = apps/web`.
+
+- **Orphan PAPER branches (`paper-state`, `paper-market-data`):** Disabled via `git.deploymentEnabled` in both root `vercel.json` and `apps/web/vercel.json`. The orphan publish workflows copy root `vercel.json` (which intentionally omits `ignoreCommand`) so those branches never reference a missing script.
+- **Backend-only PRs & commits:** `apps/web/vercel.json` runs `sh ./scripts/vercel-ignore-build.sh`. It exits `0` (skip build) when nothing under `apps/web` changed since `VERCEL_GIT_PREVIOUS_SHA`, and exits `1` (proceed with build) on production, missing SHAs, shallow clones, or any `git diff` error.
+- **Standalone output:** `apps/web/next.config.js` enables `output: 'standalone'` for Docker builds only and omits it when `process.env.VERCEL` is set so Vercel uses its native Next.js adapter.
+- **Troubleshooting `"Deployment was blocked"`:** If GitHub commit statuses show `state=failure` with `description="Deployment was blocked"` immediately after push (before any build starts), verify in the Vercel dashboard (`Settings → Git`, billing/usage limits, and author-email association under the Hobby plan) whether the project/team is blocked externally, and consider consolidating the duplicate `sentinel-markets-ai-web` / `sentinel-markets-ai-preview` projects if only one is needed.
+

@@ -26,8 +26,11 @@ async def health_ready(request: Request, response: Response) -> HealthReadinessR
     except Exception:
         database_status = "unavailable"
 
-    client = aioredis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+    client: aioredis.Redis | None = None
     try:
+        client = aioredis.Redis.from_url(
+            settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+        )
         await client.ping()
         worker_status = (
             "ready" if await client.exists("sentinel:paper-worker:heartbeat") else "offline"
@@ -35,7 +38,8 @@ async def health_ready(request: Request, response: Response) -> HealthReadinessR
     except Exception:
         redis_status = "unavailable"
     finally:
-        await client.aclose()
+        if client is not None:
+            await client.aclose()
 
     worker_required = settings.environment in {"staging", "production"}
     ready = (
@@ -83,8 +87,11 @@ async def health_db(response: Response) -> HealthDetailResponse:
 async def health_redis(request: Request, response: Response) -> HealthDetailResponse:
     """Check Redis connectivity."""
     settings = request.app.state.settings
-    client = aioredis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+    client: aioredis.Redis | None = None
     try:
+        client = aioredis.Redis.from_url(
+            settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+        )
         await client.ping()
         return HealthDetailResponse(status="ok", detail="redis connection successful")
     except Exception:
@@ -92,4 +99,5 @@ async def health_redis(request: Request, response: Response) -> HealthDetailResp
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return HealthDetailResponse(status="error", detail="redis unavailable")
     finally:
-        await client.aclose()
+        if client is not None:
+            await client.aclose()
